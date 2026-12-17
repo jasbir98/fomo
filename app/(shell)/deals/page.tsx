@@ -5,12 +5,12 @@ import { dealsEntries, itemListJsonLd } from "@/lib/seo/list";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { DealsClient } from "./DealsClient";
 
-const TITLE = "Student & local deals in Edinburgh";
+const TITLE = "Edinburgh student & under-26 deals (2026/27)";
 
 export const metadata: Metadata = pageMetadata({
   title: TITLE,
   description:
-    "Discounts, promo codes and concessions around Edinburgh: student, EH-resident, under-26 and over-60 deals, updated daily.",
+    "Edinburgh student, under-26, over-60 and EH postcode deals: discounts, promo codes and concessions, updated daily. 2026/27.",
   path: "/deals",
 });
 

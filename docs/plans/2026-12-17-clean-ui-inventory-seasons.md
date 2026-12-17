@@ -65,6 +65,18 @@ Read-time fixes come first. They need no SQL and apply to every row at once. Dat
 6. **Collapse festive duplicates.** Find out why `merge-events.ts` misses the pairs listed in the Context table: they look like same-day copies from two providers. Fix the merge key, or make the extra copies dormant.
 
 ## Phase 1: Clean UI (18–19 Dec)
+
+**Status, 17 Dec:** built on branch `phase1-clean-ui` (stacked on `phase0-inventory-seasons`), uncommitted. Type check, lint and 401 tests are clean, and it was checked in the browser at 390×844.
+- **Home:** the season strip sits under the h1, and the first card is above the fold. The intro paragraph and summary row are gone, "Weekend" moved into the tab row, there's one compact subscribe form on mobile, and "Missing something?" is a single text line.
+- **`/season/[slug]`:** buckets, a collapsed "Price not listed" group, JSON-LD, sitemap entries, and past moments return 200 with a "next one" link. Also new: `lib/season/server.ts` and `GET /api/season`, which is public in `proxy.ts`.
+- **Feed cards:** each card's title is a real `<a>` (port of PR #39, which never reached `main`). Production had 0 card links; locally Home has 38, `/whats-on` 44, `/free` 20 and `/deals` 15.
+- **Install prompt:** shown at most 2 times, 30 days apart, from the 3rd session or after a save. The header chip is hidden in the first session. Chrome's mini-infobar was already suppressed.
+- **WhatsApp line:** hidden until `NEXT_PUBLIC_WHATSAPP_CHANNEL_URL` is set.
+- **Price display:** unpriced events show a muted "Price on site". The cheap filter already excluded them, except sports, by the 14 Sep decision.
+- **`/free` ranking:** headline museums, parks and galleries come first; drinks promos and travel passes are pushed down.
+- **Titles:** `/free`, `/deals`, `/whats-on` and the Home description carry the season and audience.
+- **Not done:** the price-pairs block and the day-picker on the season page (first items on the cut list).
+
 New branch off `main`, carrying the uncommitted `FestivalRow` container-query fix from `fix-festival-card`.
 
 1. **Home, mobile order.** *Done when:* the first card is visible without scrolling on a 390×844 phone.

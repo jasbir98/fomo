@@ -17,7 +17,9 @@ Live audit, 17 Dec: 78% of events have no price, 27% of cards show "An event at 
 - [ ] Recheck First Footin' 2027 line-up (official page still says 2026) and the Loony Dook (not in the official programme).
 - [ ] Create the WhatsApp Channel and send its link (Claude can't create accounts).
 - [ ] Export Search Console queries at positions 5–15.
-- [ ] Phase 1 coding cap: done by Sat 19 Dec.
+- [x] Phase 1 built 17 Dec on `phase1-clean-ui` (Home reorder, season strip and page, real card links, install prompt, price display, `/free` ranking, titles). Merge PR #74 first, then Phase 1.
+- [ ] Set `NEXT_PUBLIC_WHATSAPP_CHANNEL_URL` in Vercel once the Channel exists; the line stays hidden until then.
+- [ ] Season page still to do: the price-pairs block and the day-picker.
 
 **Backlog check (11 Nov)**
 Every "merge PR" to-do was checked against GitHub: all 68 PRs are merged and none are open, so those are now ticked below. What the check turned up:

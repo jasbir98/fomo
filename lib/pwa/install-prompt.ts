@@ -144,5 +144,123 @@ export async function promptInstall(): Promise<"accepted" | "dismissed" | "unava
   }
 }
 
+/* ---------- Nag rules shared by InstallHint and the AppHeader "Get the app" chip ---------- */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const INSTALL_DISMISSED_AT_KEY = "fomo:install-dismissed-at";
+export const INSTALL_SHOWN_COUNT_KEY = "fomo:install-shown-count";
+/** sessionStorage flag: this tab session already counted a hint show. */
+const INSTALL_SHOWN_SESSION_KEY = "fomo:install-shown-session";
+/** Browser sessions seen on this device (localStorage), bumped once per tab session. */
+export const SESSION_COUNT_KEY = "fomo:session-count";
+const SESSION_COUNTED_KEY = "fomo:session-counted";
+/** Fired in this tab when the hint is dismissed or spent, so the header chip re-reads storage. */
+export const INSTALL_DISMISSED_EVENT = "fomo:install-dismissed";
+
+/** Hint shows across all sessions, ever. One show per tab session counts. */
+export const INSTALL_HINT_MAX_SHOWS = 2;
+/** Sessions before the hint can appear without the visitor having saved something. */
+export const INSTALL_HINT_MIN_SESSIONS = 3;
+/** Sessions before the header chip appears at all: a first session never sees it. */
+export const INSTALL_CHIP_MIN_SESSIONS = 2;
+/** After a dismiss (or an install press), hint and chip both stay away this long. */
+export const INSTALL_DISMISS_COOLDOWN_MS = 30 * DAY_MS;
+
+export function readStoredInt(key: string): number {
+  try {
+    const n = parseInt(localStorage.getItem(key) ?? "0", 10);
+    return Number.isFinite(n) ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function readStoredStr(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredStr(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Private window / blocked storage: worst case we ask again next visit.
+  }
+}
+
+/** Counts this browser session once (sessionStorage survives reloads, not a new tab or a later visit) and returns the running total. Idempotent: InstallHint and AppHeader both call it. */
+export function countSession(): number {
+  try {
+    if (sessionStorage.getItem(SESSION_COUNTED_KEY) === "1") return readStoredInt(SESSION_COUNT_KEY);
+    const next = readStoredInt(SESSION_COUNT_KEY) + 1;
+    localStorage.setItem(SESSION_COUNT_KEY, String(next));
+    sessionStorage.setItem(SESSION_COUNTED_KEY, "1");
+    return next;
+  } catch {
+    // Blocked storage: treat as a first visit, so the hint waits for a save.
+    return 1;
+  }
+}
+
+/** Dismissed (or install-pressed) within the cooldown. */
+export function isInstallDismissedRecently(now: number = Date.now()): boolean {
+  const at = readStoredStr(INSTALL_DISMISSED_AT_KEY);
+  return at !== null && now - Number(at) < INSTALL_DISMISS_COOLDOWN_MS;
+}
+
+/** Records a dismiss, or an install press (which spends the hint too), and tells mounted listeners. */
+export function markInstallDismissed(now: number = Date.now()): void {
+  writeStoredStr(INSTALL_DISMISSED_AT_KEY, String(now));
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(INSTALL_DISMISSED_EVENT));
+}
+
+/** Whether this tab session has already counted a hint show. */
+export function hintShownThisSession(): boolean {
+  try {
+    return sessionStorage.getItem(INSTALL_SHOWN_SESSION_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Counts one hint show per tab session. Returns true only for the call that counted it. */
+export function recordHintShown(): boolean {
+  if (hintShownThisSession()) return false;
+  try {
+    sessionStorage.setItem(INSTALL_SHOWN_SESSION_KEY, "1");
+  } catch {
+    // Blocked sessionStorage: still count it once for this mount.
+  }
+  writeStoredStr(INSTALL_SHOWN_COUNT_KEY, String(readStoredInt(INSTALL_SHOWN_COUNT_KEY) + 1));
+  return true;
+}
+
+/** Pure: may the header "Get the app" chip show? Hidden in a first session and during the dismiss cooldown. */
+export function shouldOfferInstallChip(sessionCount: number, dismissedRecently: boolean): boolean {
+  return sessionCount >= INSTALL_CHIP_MIN_SESSIONS && !dismissedRecently;
+}
+
+export interface InstallHintHistory {
+  sessionCount: number;
+  /** Saved something on this device or account. */
+  saved: boolean;
+  /** Stored hint show count (sessions, not mounts). */
+  shownTotal: number;
+  shownThisSession: boolean;
+  dismissedRecently: boolean;
+}
+
+/** Pure: the storage-backed half of the hint gate. Live page state (platform, consent, engagement, route) is checked by the component. */
+export function shouldOfferInstallHint(h: InstallHintHistory): boolean {
+  if (h.dismissedRecently) return false;
+  // A show already counted this session may repeat after a reload; a new session stops at the cap.
+  if (h.shownTotal >= INSTALL_HINT_MAX_SHOWS && !h.shownThisSession) return false;
+  return h.saved || h.sessionCount >= INSTALL_HINT_MIN_SESSIONS;
+}
+
 // Attach as soon as the chunk evaluates (client only), before any component mounts.
 initInstallCapture();

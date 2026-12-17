@@ -17,7 +17,7 @@ export const SITE_NAME = "Ask Fomo";
 export const SITE_TAGLINE = "Free and cheap things to do in Edinburgh";
 
 export const SITE_DESCRIPTION =
-  "Free and cheap things to do in Edinburgh, plus student and local deals. Ask Fomo what's on this weekend, tonight or under £10.";
+  "Free and cheap things to do in Edinburgh: £0 museums and walks, gigs under £10, student and EH postcode deals.";
 
 /** Absolute URL for a path on this site ("/weekend" -> "https://askfomo.com/weekend"). */
 export function absoluteUrl(path: string): string {

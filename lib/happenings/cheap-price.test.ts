@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cheapPriceMatch, isCheapPrice, statedPrices } from "./cheap-price";
 import { isGenuineDeal } from "./groups";
+import { priceSignalForEvent } from "../cards/price";
 
 const row = (title: string, saving_label: string | null = null) => ({
   title,
@@ -50,4 +51,18 @@ test("isGenuineDeal accepts a cheap price and still rejects a plain price", () =
   assert.equal(isGenuineDeal(row("Half price tickets")), true);
   assert.equal(isGenuineDeal({ ...row("x"), promo_code: "ABC" }), true);
   assert.equal(isGenuineDeal({ ...row("x"), eligibility: "student", saving_amount: 3 }), true);
+});
+
+// The What's on "cheap" chip (app/api/feed → build-feed.ts) keeps an event only
+// when priceSignalForEvent says "cheap". An unpriced, non-free event scores null
+// and must stay out of that filter (the sports exemption is a separate, explicit
+// user call and is not covered here).
+test("cheap event gate: unpriced non-free events are never cheap", () => {
+  const ev = (is_free: boolean | null, price_from: number | null) =>
+    ({ is_free, price_from }) as Parameters<typeof priceSignalForEvent>[0];
+  assert.equal(priceSignalForEvent(ev(false, null)) === "cheap", false);
+  assert.equal(priceSignalForEvent(ev(null, null)) === "cheap", false);
+  assert.equal(priceSignalForEvent(ev(true, null)) === "cheap", true);
+  assert.equal(priceSignalForEvent(ev(false, 12)) === "cheap", true);
+  assert.equal(priceSignalForEvent(ev(false, 40)) === "cheap", false);
 });

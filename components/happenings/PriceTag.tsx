@@ -10,6 +10,9 @@ export interface PriceTagProps {
    *  All three are the same text in the same relative position — only the
    *  chrome changes to fit the card it sits on. */
   variant?: "card" | "banner" | "compact";
+  /** Quieter chrome for a placeholder rather than a real price (e.g. "Price on
+   *  site" on an unpriced event). Same position and size, no border or tint. */
+  muted?: boolean;
   className?: string;
 }
 
@@ -21,11 +24,12 @@ export interface PriceTagProps {
  * gate on it separately, matching every other optional-badge pattern in
  * this codebase ({badge ? <span>...</span> : null}).
  */
-export function PriceTag({ label, variant = "card", className = "" }: PriceTagProps) {
+export function PriceTag({ label, variant = "card", muted = false, className = "" }: PriceTagProps) {
   if (!label) return null;
 
-  const variantClass =
-    variant === "banner"
+  const variantClass = muted
+    ? "rounded-full px-2 py-1 text-label-md font-medium text-on-surface-variant"
+    : variant === "banner"
       ? "rounded-full border border-on-primary/20 bg-primary-container px-3 py-1 text-label-md text-on-primary-container shadow-xs"
       : variant === "compact"
         ? "rounded-full bg-surface-container px-2 py-0.5 text-label-sm font-medium text-primary"
@@ -33,7 +37,7 @@ export function PriceTag({ label, variant = "card", className = "" }: PriceTagPr
 
   return (
     <span
-      className={`shrink-0 whitespace-nowrap font-extrabold ${variantClass} ${className}`}
+      className={`shrink-0 whitespace-nowrap ${muted ? "" : "font-extrabold"} ${variantClass} ${className}`}
       aria-label={`Price: ${label.text.toLowerCase()}`}
     >
       {label.text}

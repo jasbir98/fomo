@@ -4,6 +4,7 @@ import { useId, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui";
 import { track } from "@/lib/analytics/track";
+import { getWhatsAppChannelUrl } from "@/lib/whatsapp-channel";
 
 export interface SubscribeCardProps {
   /** Where this card is mounted — sent as `source` to POST /api/subscribe so the digest signup list can tell which surface drove a signup. */
@@ -56,6 +57,26 @@ const readSubscribed = () => readFlag(SUBSCRIBED_KEY);
 const readCompactDismissed = () => readFlag(COMPACT_DISMISSED_KEY);
 const serverFalse = () => false;
 
+/** Secondary WhatsApp Channel link under the signup form. Renders nothing when the channel URL env is unset or invalid. */
+function WhatsAppLine({ source, done = false }: { source: SubscribeCardProps["source"]; done?: boolean }) {
+  const url = getWhatsAppChannelUrl();
+  if (!url) return null;
+  return (
+    <p className="flex items-center gap-1.5 text-label-sm text-on-surface-variant">
+      <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#25D366]" />
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => track("whatsapp_channel_clicked", { source })}
+        className="underline underline-offset-2 hover:text-on-surface"
+      >
+        {done ? "Also on WhatsApp →" : "Or get the 5 best £0–£6 picks on WhatsApp every Thursday"}
+      </a>
+    </p>
+  );
+}
+
 /**
  * Weekend email capture ("This weekend in Edinburgh, under £10", sent
  * Thursday evening by .github/workflows/weekly-content.yml) — the account-free retention loop for the
@@ -91,6 +112,7 @@ export function SubscribeCard({ source, variant = "card", className = "" }: Subs
   const [formStatus, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const status = alreadySubscribed && formStatus === "idle" ? "done" : formStatus;
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const whatsappUrl = getWhatsAppChannelUrl();
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -129,10 +151,17 @@ export function SubscribeCard({ source, variant = "card", className = "" }: Subs
     // Already on the list from an earlier visit, or waved away: nothing.
     if (formStatus === "idle" && (alreadySubscribed || compactDismissed)) return null;
     if (status === "done") {
-      return (
-        <div className={`flex min-h-11 items-center gap-2 rounded-xl bg-primary-container px-3 py-2 text-on-primary-container ${className}`}>
+      const doneBox = (
+        <div className={`flex min-h-11 items-center gap-2 rounded-xl bg-primary-container px-3 py-2 text-on-primary-container ${whatsappUrl ? "" : className}`}>
           <Icon name="check_circle" size={18} filled />
           <p className="text-label-md font-semibold">You&rsquo;re in. See you Thursday.</p>
+        </div>
+      );
+      if (!whatsappUrl) return doneBox;
+      return (
+        <div className={`flex flex-col gap-1.5 ${className}`}>
+          {doneBox}
+          <WhatsAppLine source={source} done />
         </div>
       );
     }
@@ -201,17 +230,25 @@ export function SubscribeCard({ source, variant = "card", className = "" }: Subs
             {errorMessage}
           </p>
         ) : null}
+        <WhatsAppLine source={source} />
       </form>
     );
   }
 
   if (status === "done") {
-    return (
+    const doneBox = (
       <div
-        className={`flex items-center gap-3 rounded-2xl bg-primary-container px-4 py-3 text-on-primary-container ${className}`}
+        className={`flex items-center gap-3 rounded-2xl bg-primary-container px-4 py-3 text-on-primary-container ${whatsappUrl ? "" : className}`}
       >
         <Icon name="check_circle" size={22} filled />
         <p className="text-body-md font-semibold">You&rsquo;re in. See you Thursday.</p>
+      </div>
+    );
+    if (!whatsappUrl) return doneBox;
+    return (
+      <div className={`flex flex-col gap-2 ${className}`}>
+        {doneBox}
+        <WhatsAppLine source={source} done />
       </div>
     );
   }
@@ -274,6 +311,8 @@ export function SubscribeCard({ source, variant = "card", className = "" }: Subs
           {errorMessage}
         </p>
       ) : null}
+
+      <WhatsAppLine source={source} />
 
       <Link href="/privacy" className="text-label-sm text-on-surface-variant underline underline-offset-2">
         Privacy

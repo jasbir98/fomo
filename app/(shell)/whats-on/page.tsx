@@ -5,11 +5,12 @@ import { feedCardEntry, itemListJsonLd } from "@/lib/seo/list";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { WhatsOnClient, type WhatsOnInitial } from "./WhatsOnClient";
 
-const TITLE = "What's on in Edinburgh";
+const TITLE = "What's on in Edinburgh this week: free & under £10";
 
 export const metadata: Metadata = pageMetadata({
   title: TITLE,
-  description: "Free and cheap gigs, comedy, cinema, food and days out in Edinburgh, by date.",
+  description:
+    "What's on in Edinburgh this week: gigs, comedy, cinema and days out by date, with free and under £10 picks.",
   path: "/whats-on",
 });
 
