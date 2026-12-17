@@ -5,6 +5,8 @@ import { Icon } from "./Icon";
 
 export type FeedbackLinkProps = {
   className?: string;
+  /** "chip" (default) is the tonal button; "text" is a bare inline link-style button for a sentence. */
+  variant?: "chip" | "text";
 };
 
 /**
@@ -12,7 +14,7 @@ export type FeedbackLinkProps = {
  * (if NEXT_PUBLIC_POSTHOG_FEEDBACK_SURVEY_ID is set and the visitor accepted analytics cookies)
  * or navigates to /tip?type=feedback.
  */
-export function FeedbackLink({ className = "" }: FeedbackLinkProps) {
+export function FeedbackLink({ className = "", variant = "chip" }: FeedbackLinkProps) {
   const router = useRouter();
 
   function handleClick() {
@@ -25,6 +27,14 @@ export function FeedbackLink({ className = "" }: FeedbackLinkProps) {
     } else {
       router.push("/tip?type=feedback");
     }
+  }
+
+  if (variant === "text") {
+    return (
+      <button type="button" onClick={handleClick} className={`font-semibold text-primary underline-offset-2 hover:underline ${className}`}>
+        Feedback
+      </button>
+    );
   }
 
   return (

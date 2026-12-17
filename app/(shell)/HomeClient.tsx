@@ -12,6 +12,8 @@ import { CityPicker, ErrorState, FeedbackLink, Icon, SeeAllButton, SegmentedCont
 import { AppHeader } from "@/components/shell/AppHeader";
 import { FomoSpot } from "@/components/fomo/FomoSpot";
 import { AnyDaySection, FeedHero, FeedListCard, FreeAnyTimeList, BookEarlyCard, KidsRail, SubscribeCard } from "@/components/happenings";
+import { SeasonStrip } from "@/components/season/SeasonStrip";
+import type { SeasonSummary } from "@/lib/season/server";
 import { TodaysDealsStrip } from "@/components/happenings/TodaysDealsStrip";
 import { NearNowSection } from "@/components/happenings/NearNowSection";
 import { todaysDeals } from "@/lib/happenings/today-deals";
@@ -202,6 +204,8 @@ export interface HomeClientProps {
    * expecting the full response.
    */
   initialFeed?: FeedResponse | null;
+  /** The active seasonal moment (lib/season/server.ts), or null when none is running. */
+  initialSeason?: SeasonSummary | null;
 }
 
 /**
@@ -240,7 +244,7 @@ export interface HomeClientProps {
  * (lib/happenings/hero.ts feeds both), and as one big card it filled the
  * first screen, often with a pricey gig, where five short picks show range.
  */
-export function HomeClient({ initialFeed = null }: HomeClientProps) {
+export function HomeClient({ initialFeed = null, initialSeason = null }: HomeClientProps) {
   const [feedWindow, setWindow] = useState<FeedWindow>("now");
   // Keep the hero's schedule cutoff live in an open tab too. The API filters
   // using its request time, but cached feed data otherwise survives past a
@@ -538,15 +542,6 @@ export function HomeClient({ initialFeed = null }: HomeClientProps) {
     switchToastTimerRef.current = setTimeout(() => setSwitchToast(null), 2000);
   }, [feed, feedWindow]);
 
-  // One plain-words line saying what the active tab shows, so the content
-  // swap below it always comes with a reason.
-  function windowSummary(): string {
-    if (feedWindow === "book_early") return "Big dates worth booking before they sell out";
-    if (feedWindow === "now") return "What's on today";
-    // coming_up — COMING_UP_LOOKAHEAD_DAYS in app/api/feed/route.ts is 90 days.
-    return "Everything coming up over the next few months";
-  }
-
   // Tapping a tab to the right of the current one slides new content in from
   // the right (and vice versa) — mirrors how the sliding indicator itself
   // moves, so the two motions read as one gesture rather than two unrelated
@@ -646,15 +641,14 @@ export function HomeClient({ initialFeed = null }: HomeClientProps) {
             under it, the inline audience ask (Student / Under 26 / EH
             postcode): works signed out, and flips "You qualify" badges and
             ranking below the moment a chip is tapped. */}
-        <div className="flex flex-col gap-2 px-1">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-headline-md font-extrabold tracking-tight text-primary">
-              Free and cheap things to do in Edinburgh
-            </h1>
-            <p className="text-body-md text-on-surface-variant">
-              Student and local deals, plus what&rsquo;s on today, this weekend and coming up.
-            </p>
-          </div>
+        <h1 className="px-1 text-headline-md font-extrabold tracking-tight text-primary">
+          Free and cheap things to do in Edinburgh
+        </h1>
+
+        {/* Seasonal strip — only on Today and Coming up, only while a moment is active. */}
+        {feedWindow !== "book_early" ? <SeasonStrip season={initialSeason} /> : null}
+
+        <div className="px-1">
           <AudienceAsk className="-mx-1" />
         </div>
 
@@ -663,17 +657,14 @@ export function HomeClient({ initialFeed = null }: HomeClientProps) {
             active tab's window so the abrupt content swap below it always
             comes with a reason, not just new cards. */}
         <div className="flex flex-col gap-1.5">
-          <SegmentedControl value={feedWindow} options={WINDOW_OPTIONS} onChange={handleWindowChange} className="lg:max-w-md" />
-          {/* Summary line and the /weekend link share one row, rather than
-              a text line plus a full-width link bar stacked under it. */}
-          <div className="flex items-center justify-between gap-3 px-1">
-            <p className="min-w-0 text-label-md text-on-surface-variant">{windowSummary()}</p>
+          <div className="flex items-center gap-2">
+            <SegmentedControl value={feedWindow} options={WINDOW_OPTIONS} onChange={handleWindowChange} className="min-w-0 flex-1 lg:max-w-md" />
             <Link
               href="/weekend"
-              className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-hairline bg-surface-container-low px-3 text-label-md font-semibold text-primary transition-opacity hover:opacity-80"
+              className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-hairline bg-surface-container-low pl-3 pr-2 text-label-md font-semibold text-primary transition-opacity hover:opacity-80"
             >
-              This weekend
-              <Icon name="chevron_right" size={18} />
+              Weekend
+              <Icon name="chevron_right" size={16} />
             </Link>
           </div>
           {switchToast ? (
@@ -846,18 +837,18 @@ export function HomeClient({ initialFeed = null }: HomeClientProps) {
           </div>
         ) : null}
 
-        {/* The weekly email, in the first scroll: a compact form right after
-            the list (source "home_top"). The full card stays at the bottom.
-            Hidden once this browser has subscribed or dismissed it, and on
-            desktop, where the right rail already shows the full card. */}
-        <SubscribeCard source="home_top" variant="compact" className="lg:hidden" />
-
         {/* Today's deals — independent of `feedWindow` (same as Book
             early/Free any time), so it stays put across every tab rather
             than disappearing on Coming up/Book early. Renders nothing of
             its own accord when the day's selection is too thin (see
             TodaysDealsStrip/todaysDeals). */}
         <TodaysDealsStrip deals={boostedTodaysDeals} surface="home_today_deals" className="lg:hidden" />
+
+        {/* The weekly email, in the first scroll: a compact form right after
+            the list (source "home_top"). The full card stays at the bottom.
+            Hidden once this browser has subscribed or dismissed it, and on
+            desktop, where the right rail already shows the full card. */}
+        <SubscribeCard source="home_top" variant="compact" className="lg:hidden" />
 
         {/* Slim, dismissible "Make Fomo yours" banner (task brief §2) —
             shown to anyone, signed in or out, who hasn't completed or
@@ -892,25 +883,14 @@ export function HomeClient({ initialFeed = null }: HomeClientProps) {
         {feedWindow === "now" ? <FreeAnyTimeList items={freeAnyTime} /> : null}
 
         {/* Footer — Missing something? */}
-        <div className="flex flex-col gap-3 rounded-lg bg-surface-container-low px-4 py-4">
-          <div className="flex flex-col gap-1">
-            <p className="text-label-md font-semibold text-on-surface">Missing something?</p>
-            <p className="text-body-sm text-on-surface-variant">Know a deal we don&rsquo;t?</p>
-          </div>
-          <div className="flex gap-2">
-            <Link
-              href="/tip"
-              className="flex-1 flex items-center justify-center rounded-lg bg-primary px-3 py-2 text-label-md font-semibold text-on-primary transition-opacity hover:opacity-90"
-            >
-              Tip us off
-            </Link>
-            <div className="flex-1">
-              <FeedbackLink className="w-full justify-center" />
-            </div>
-          </div>
-        </div>
-
-        <SubscribeCard source="home" className="lg:hidden" />
+        <p className="px-1 text-center text-body-sm text-on-surface-variant">
+          Missing something?{" "}
+          <Link href="/tip" className="font-semibold text-primary underline-offset-2 hover:underline">
+            Tip us off
+          </Link>
+          {" · "}
+          <FeedbackLink variant="text" />
+        </p>
         </div>
 
         {/* Desktop right rail — sticky under the top bar; capped to the

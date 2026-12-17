@@ -134,7 +134,7 @@ export const MOMENTS: Moment[] = [
     excludeIds: [],
     headline: "Christmas in Edinburgh without getting ripped off",
     seoTitle: "Christmas in Edinburgh 2026: free and cheap things to do",
-    intro: "Free carols, cheap skating, markets and shows, with the pricey stuff next to a cheaper alternative.",
+    intro: "Free walks and carols, shows under £10, and what the big rides and nights out really cost. EH postcodes get 20% off the Big Wheel and Star Flyer.",
   },
   {
     slug: "hogmanay-2026",
@@ -147,9 +147,9 @@ export const MOMENTS: Moment[] = [
     exclude: [...GLOBAL_EXCLUDE],
     includeIds: [],
     excludeIds: [],
-    headline: "Hogmanay in Edinburgh without the £100 ticket",
+    headline: "Hogmanay in Edinburgh without the big ticket",
     seoTitle: "Hogmanay Edinburgh 2026/27: free and cheap New Year events",
-    intro: "Free street parties, torchlight, first footing and the Loony Dook, plus what the big tickets really cost.",
+    intro: "Free and cheap ways to see in 2027, from Sprogmanay to ceilidhs, plus what the Street Party and the gigs really cost.",
   },
   {
     slug: "skint-january-2027",

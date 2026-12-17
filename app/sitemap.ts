@@ -5,6 +5,8 @@ import { listUpcomingEvents } from "@/lib/db/events";
 import { listRadarPicks } from "@/lib/db/radar";
 import { happeningHasEnded } from "@/lib/happenings/occurrence";
 import { SITE_URL } from "@/lib/seo/site";
+import { todayOf } from "@/lib/season/active";
+import { MOMENTS } from "@/lib/season/moments";
 
 // Public, indexable static pages — anything behind auth (signin/
 // profile/fomo chat) or an API route is deliberately left out, matching
@@ -109,5 +111,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ? [{ url: `${SITE_URL}/under-the-radar`, lastModified: new Date(radarPicks[0].radar_picked_at) }]
       : [];
 
-  return [...staticEntries, ...radarEntries, ...happeningEntries, ...eventEntries, ...placeEntries];
+  // Season pages: the active moment and upcoming ones, not long-past ones.
+  const today = todayOf(now);
+  const seasonEntries: MetadataRoute.Sitemap = MOMENTS.filter((m) => m.window.end >= today).map((m) => ({
+    url: `${SITE_URL}/season/${m.slug}`,
+    lastModified: now,
+  }));
+
+  return [...staticEntries, ...radarEntries, ...seasonEntries, ...happeningEntries, ...eventEntries, ...placeEntries];
 }

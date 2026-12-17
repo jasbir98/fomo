@@ -41,6 +41,26 @@ const TIP_BASED =
 /** Marks an item down by this much (a bigger number sorts lower). */
 export const FREE_ANY_TIME_PENALTY = 20;
 
+/** Marks down a title that reads as a drinks promo or a travel/entitlement pass. Modest: below tours and niche entitlements, above plain free things. */
+export const FREE_ANY_TIME_PROMO_PENALTY = 10;
+
+/** Marks down anything that is not a headline attraction, so museums, galleries, parks and walks lead. */
+export const FREE_ANY_TIME_NOT_HEADLINE = 5;
+
+const PROMO_TITLE =
+  /\b(?:prosecco|champagne|wine|beer|cocktails?|pints?|shots?|lager|cider|bottomless|happy hour|pub quiz|drinks?)\b/i;
+
+const TRAVEL_PASS_TITLE = /\b(?:bus|buses|tram|trams|train|trains|rail|railcard|travel|transport|pass|passes)\b/i;
+
+/** Attraction types people plan a free day around (`typeLabel`, lower-cased); happening rows also count by category "tours". */
+const HEADLINE_TYPES = new Set(["museum", "gallery", "park", "viewpoint", "walking route", "beach", "garden"]);
+
+/** A genuinely free headline attraction or walking tour: museums, galleries, parks, hills, walks, beaches, free tours. */
+export function isHeadlineFree(item: Pick<FreeAnyTimeItem, "kind" | "category" | "typeLabel">): boolean {
+  if (item.category === "tours") return true;
+  return HEADLINE_TYPES.has((item.typeLabel ?? "").trim().toLowerCase());
+}
+
 /** 0 for something genuinely free anyone can do; `FREE_ANY_TIME_PENALTY` for a tip-based tour or an age-restricted entitlement. */
 export function freeAnyTimePenalty(item: Pick<FreeAnyTimeItem, "name" | "description">): number {
   if (TIP_BASED.test(item.name) || TIP_BASED.test(item.description ?? "")) return FREE_ANY_TIME_PENALTY;
@@ -49,12 +69,19 @@ export function freeAnyTimePenalty(item: Pick<FreeAnyTimeItem, "name" | "descrip
   return 0;
 }
 
-/** `items` without one-off dated rows, genuinely-free-for-anyone first. Stable inside each tier. */
+/** Sort weight: lower leads. Existing tour/entitlement penalty, plus a modest one for a drinks or travel-pass title, plus a small one for anything not a headline attraction. */
+export function freeAnyTimeWeight(item: FreeAnyTimeItem): number {
+  const promo = PROMO_TITLE.test(item.name) || TRAVEL_PASS_TITLE.test(item.name) ? FREE_ANY_TIME_PROMO_PENALTY : 0;
+  const notHeadline = isHeadlineFree(item) ? 0 : FREE_ANY_TIME_NOT_HEADLINE;
+  return freeAnyTimePenalty(item) + promo + notHeadline;
+}
+
+/** `items` without one-off dated rows, headline free attractions first, promo-style rows last. Stable inside each tier. */
 export function rankFreeAnyTime(items: readonly FreeAnyTimeItem[]): FreeAnyTimeItem[] {
   return items
     .filter((i) => !isOneOffDated(i.name, i.description))
-    .map((item, index) => ({ item, index, penalty: freeAnyTimePenalty(item) }))
-    .sort((a, b) => a.penalty - b.penalty || a.index - b.index)
+    .map((item, index) => ({ item, index, weight: freeAnyTimeWeight(item) }))
+    .sort((a, b) => a.weight - b.weight || a.index - b.index)
     .map((x) => x.item);
 }
 

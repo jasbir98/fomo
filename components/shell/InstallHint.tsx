@@ -4,7 +4,19 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { InstallSheet } from "@/components/install/InstallSheet";
-import { promptInstall } from "@/lib/pwa/install-prompt";
+import {
+  countSession,
+  hintShownThisSession,
+  INSTALL_SHOWN_COUNT_KEY,
+  readStoredInt,
+  isInstallDismissedRecently,
+  markInstallDismissed,
+  promptInstall,
+  readStoredStr,
+  recordHintShown,
+  shouldOfferInstallHint,
+  type InstallHintHistory,
+} from "@/lib/pwa/install-prompt";
 import { useInstallState } from "@/lib/pwa/useInstallState";
 import { track } from "@/lib/analytics/track";
 import { subscribeSavedChanges } from "@/lib/useSaved";
@@ -12,61 +24,13 @@ import { subscribeSavedChanges } from "@/lib/useSaved";
 /** Same key ConsentBar (components/analytics/ConsentBar.tsx) writes. Only read here, never written. */
 const CONSENT_KEY = "fomo:consent";
 
-const DISMISSED_AT_KEY = "fomo:install-dismissed-at";
-const SHOWN_COUNT_KEY = "fomo:install-shown-count";
-/** Browser sessions seen on this device (localStorage), bumped once per tab session (sessionStorage flag). */
-const SESSION_COUNT_KEY = "fomo:session-count";
-const SESSION_COUNTED_KEY = "fomo:session-counted";
-
-/** A first visit never gets the hint (it would stack with the cookie bar and Home's own asks) unless the visitor saves something. */
-const MIN_SESSIONS_BEFORE_SHOWING = 2;
+/** Pages or time on site before the hint is engaged enough to show. */
 const MIN_PAGES_BEFORE_SHOWING = 2;
 /** Or, for someone reading one long page: this long on the site. */
 const MIN_SECONDS_BEFORE_SHOWING = 25;
-const MAX_TOTAL_SHOWS = 5;
-const DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
-
-function readInt(key: string): number {
-  try {
-    const n = parseInt(localStorage.getItem(key) ?? "0", 10);
-    return Number.isFinite(n) ? n : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function readStr(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeStr(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Private window / blocked storage: worst case we ask again next visit.
-  }
-}
-
-/** Counts this browser session once (sessionStorage survives reloads, not a new tab or a later visit) and returns the running total. */
-function countSession(): number {
-  try {
-    if (sessionStorage.getItem(SESSION_COUNTED_KEY) === "1") return readInt(SESSION_COUNT_KEY);
-    const next = readInt(SESSION_COUNT_KEY) + 1;
-    localStorage.setItem(SESSION_COUNT_KEY, String(next));
-    sessionStorage.setItem(SESSION_COUNTED_KEY, "1");
-    return next;
-  } catch {
-    // Blocked storage: treat as a first visit, so the hint waits for a save.
-    return 1;
-  }
-}
 
 function readConsent(): "accepted" | "declined" | null {
-  const raw = readStr(CONSENT_KEY);
+  const raw = readStoredStr(CONSENT_KEY);
   return raw === "accepted" || raw === "declined" ? raw : null;
 }
 
@@ -96,13 +60,14 @@ function subscribeConsent(cb: () => void): () => void {
  *  - a phone or tablet browser that can (or could) install: not desktop, not
  *    already running as the installed app
  *  - the cookie bar has been answered (any choice, this session or before)
- *  - a returning visitor (a second browser session on this device,
- *    fomo:session-count) or one who has saved something: never on a first
- *    visit otherwise, where the cookie bar and Home's own asks already
- *    compete for the screen
+ *  - a returning visitor (third+ browser session on this device,
+ *    fomo:session-count) or one who has saved something
  *  - engaged: 2+ pages viewed this session, or 25s on the site
- *  - not dismissed in the last 14 days (fomo:install-dismissed-at)
- *  - shown fewer than 5 times total (fomo:install-shown-count)
+ *  - not dismissed in the last 30 days (fomo:install-dismissed-at)
+ *  - shown in fewer than 2 sessions total (fomo:install-shown-count; one show
+ *    per tab session, so reloads and route changes don't burn the cap)
+ *  - not on /fomo or /search
+ * The storage-backed rules live in shouldOfferInstallHint (lib/pwa/install-prompt.ts).
  *
  * The button installs in one tap when the browser has handed over its prompt
  * (lib/pwa/install-prompt.ts), otherwise it opens InstallSheet's step list.
@@ -128,8 +93,8 @@ export function InstallHint() {
     setPagesViewed((n) => n + 1);
   }
   const [timeOnSiteReached, setTimeOnSiteReached] = useState(false);
-  const [storageOk, setStorageOk] = useState(false);
-  const [returning, setReturning] = useState(false);
+  // Storage snapshot, read once client-side (null until then).
+  const [history, setHistory] = useState<InstallHintHistory | null>(null);
   const [hasSaved, setHasSaved] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -145,11 +110,15 @@ export function InstallHint() {
   // codebase's standard escape hatch for react-hooks/set-state-in-effect
   // (see app/signin/page.tsx).
   useEffect(() => {
-    if (countSession() >= MIN_SESSIONS_BEFORE_SHOWING) queueMicrotask(() => setReturning(true));
-    if (readInt(SHOWN_COUNT_KEY) >= MAX_TOTAL_SHOWS) return;
-    const dismissedAt = readStr(DISMISSED_AT_KEY);
-    if (dismissedAt && Date.now() - Number(dismissedAt) < DISMISS_COOLDOWN_MS) return;
-    queueMicrotask(() => setStorageOk(true));
+    queueMicrotask(() =>
+      setHistory({
+        sessionCount: countSession(),
+        saved: false,
+        shownTotal: readStoredInt(INSTALL_SHOWN_COUNT_KEY),
+        shownThisSession: hintShownThisSession(),
+        dismissedRecently: isInstallDismissedRecently(),
+      })
+    );
   }, []);
 
   // Saving anything is a clear engagement signal. The saved set is
@@ -165,28 +134,30 @@ export function InstallHint() {
 
   const installable = platform !== null && platform !== "desktop";
   const engaged = pagesViewed >= MIN_PAGES_BEFORE_SHOWING || timeOnSiteReached;
+  const offerable = history !== null && shouldOfferInstallHint({ ...history, saved: hasSaved });
   // Chat and search own the bottom of the screen (composer / keyboard).
   const onBusyScreen = /^\/(fomo|search)(\/|$)/.test(pathname);
   const visible =
-    !onBusyScreen && storageOk && installable && !installed && !dismissed && consent !== "pending" && consent !== null && engaged && (returning || hasSaved);
+    !onBusyScreen && offerable && installable && !installed && !dismissed && consent !== "pending" && consent !== null && engaged;
 
   useEffect(() => {
+    // Counts once per tab session (recordHintShown), so a re-mount or reload
+    // in the same session doesn't burn another of the MAX shows.
     if (visible && !hasTrackedShownRef.current) {
       hasTrackedShownRef.current = true;
-      writeStr(SHOWN_COUNT_KEY, String(readInt(SHOWN_COUNT_KEY) + 1));
-      track("install_hint_shown", { platform: platform ?? "unknown" });
+      if (recordHintShown()) track("install_hint_shown", { platform: platform ?? "unknown" });
     }
   }, [visible, platform]);
 
   function dismiss() {
-    writeStr(DISMISSED_AT_KEY, String(Date.now()));
+    markInstallDismissed();
     track("install_hint_dismissed");
     setDismissed(true);
   }
 
   async function handleAction() {
     // Either route spends this show; same cooldown as an explicit dismiss.
-    writeStr(DISMISSED_AT_KEY, String(Date.now()));
+    markInstallDismissed();
     setDismissed(true);
     if (canPrompt) {
       await promptInstall();

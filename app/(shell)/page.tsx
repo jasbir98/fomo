@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { loadFeedForPage } from "@/lib/happenings/server-feed";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { SITE_DESCRIPTION } from "@/lib/seo/site";
+import { loadSeasonSummary } from "@/lib/season/server";
 import { HomeClient } from "./HomeClient";
 
 export const metadata: Metadata = pageMetadata({ description: SITE_DESCRIPTION, path: "/" });
@@ -16,8 +17,8 @@ export const revalidate = 120;
  * own copy exactly as before.
  */
 export default async function HomePage() {
-  const feed = await loadFeedForPage("now");
+  const [feed, season] = await Promise.all([loadFeedForPage("now"), loadSeasonSummary().catch(() => null)]);
   // Home's Today tab never reads Book early from this response (that tab loads
   // its own window), so leave it out of the page payload.
-  return <HomeClient initialFeed={feed ? { ...feed, bookEarly: [] } : null} />;
+  return <HomeClient initialFeed={feed ? { ...feed, bookEarly: [] } : null} initialSeason={season} />;
 }

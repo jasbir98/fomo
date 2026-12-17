@@ -106,6 +106,8 @@ const PUBLIC_API_PREFIXES = [
   "/api/finds",
   // Approved "Under the radar" places (GET only): the Explore Collections rail shows its card only when there are some.
   "/api/radar",
+  // Seasonal moment summary (GET only): the Home season strip and /season/[slug]; live catalogue rows only.
+  "/api/season",
   "/api/weather",
   // GET half of the Fomo Friday one-click unsubscribe link — the page
   // itself (app/unsubscribe/page.tsx) calls this on mount with no session.

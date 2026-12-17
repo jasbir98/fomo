@@ -5,11 +5,12 @@ import { freeAnyTimeEntry, itemListJsonLd } from "@/lib/seo/list";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { FreeClient } from "./FreeClient";
 
-const TITLE = "Free things to do in Edinburgh";
+const TITLE = "Free things to do in Edinburgh (winter 2026/27)";
 
 export const metadata: Metadata = pageMetadata({
   title: TITLE,
-  description: "Museums, galleries, parks, viewpoints and more with £0 admission in Edinburgh.",
+  description:
+    "£0 admission in Edinburgh: museums, galleries, parks, Water of Leith walks, viewpoints and free walking tours. Winter 2026/27.",
   path: "/free",
 });
 

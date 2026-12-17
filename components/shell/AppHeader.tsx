@@ -11,6 +11,12 @@ import { FomoLogo, Icon } from "@/components/ui";
 import { UserAvatar } from "./UserAvatar";
 import { InstallSheet } from "@/components/install/InstallSheet";
 import { useInstallState } from "@/lib/pwa/useInstallState";
+import {
+  countSession,
+  INSTALL_DISMISSED_EVENT,
+  isInstallDismissedRecently,
+  shouldOfferInstallChip,
+} from "@/lib/pwa/install-prompt";
 
 export interface HeaderWeather {
   condition: WeatherCondition;
@@ -75,8 +81,17 @@ export function AppHeader({ title, leading, weather: weatherProp, className = ""
   const [searchText, setSearchText] = useState("");
   const { platform, installed } = useInstallState();
   const [installOpen, setInstallOpen] = useState(false);
+  // Hidden in a first session and for 30 days after the install hint was dismissed
+  // (lib/pwa/install-prompt.ts). Storage is read after mount, so SSR shows no chip.
+  const [chipAllowed, setChipAllowed] = useState(false);
+  useEffect(() => {
+    const refresh = () => setChipAllowed(shouldOfferInstallChip(countSession(), isInstallDismissedRecently()));
+    queueMicrotask(refresh);
+    window.addEventListener(INSTALL_DISMISSED_EVENT, refresh);
+    return () => window.removeEventListener(INSTALL_DISMISSED_EVENT, refresh);
+  }, []);
   // Phones and tablets only, and only until the app is installed.
-  const showInstallChip = platform !== null && platform !== "desktop" && !installed;
+  const showInstallChip = platform !== null && platform !== "desktop" && !installed && chipAllowed;
 
   useEffect(() => {
     if (weatherProp !== undefined) return;

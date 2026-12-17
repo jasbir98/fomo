@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo } from "react";
-import { CardShareButton, Icon, NavCard, SaveButton, SmartImage } from "@/components/ui";
+import { CardShareButton, Icon, NavCard, NavCardLink, SaveButton, SmartImage } from "@/components/ui";
 import { eventIsInProgress, eventDateLabel, formatEventPrice, formatEventTimeSpan, formatEventWhen } from "@/lib/events/format";
 import {
   ELIGIBILITY_ICON,
@@ -19,7 +19,7 @@ import {
 } from "@/lib/happenings/format";
 import { occurrenceIsLive } from "@/lib/happenings/occurrence";
 import { categoryStyle, defaultImageFor, kindStyle } from "@/lib/happenings/category-style";
-import { priceLabelForCard, priceLabelForEvent, priceLabelForHappening } from "@/lib/happenings/price-label";
+import { priceLabelForCard, priceLabelForEvent, priceLabelForHappening, type PriceLabel } from "@/lib/happenings/price-label";
 import { PriceTag } from "@/components/happenings/PriceTag";
 import { GoodWithKidsTag, showGoodWithKids } from "@/components/happenings/GoodWithKidsTag";
 import { familyFitForCard, familyFitForEvent, familyFitForHappening } from "@/lib/happenings/family";
@@ -260,6 +260,7 @@ function CardShell({
   const find = useFind(subject?.type ?? "happening", subject?.id);
   return (
     <NavCard
+      linked
       href={href}
       onPointerDown={onPointerDown}
       onNavigate={() => {
@@ -338,7 +339,7 @@ function HappeningRow({
             when={occurrenceWhenLabel(occurrence, now)}
             trailing={venue}
           />
-          <h4 className="line-clamp-2 text-headline-sm font-bold leading-snug text-on-surface">{happening.title}</h4>
+          <h4 className="line-clamp-2 text-headline-sm font-bold leading-snug text-on-surface"><NavCardLink>{happening.title}</NavCardLink></h4>
         </div>
         <PriceTag label={priceLabel} />
       </div>
@@ -427,7 +428,7 @@ function SeriesRow({ card, surface, position }: { card: SeriesCardData; surface?
             trailing={`${card.locationCount} locations`}
             trailingClassName="font-semibold text-secondary"
           />
-          <h4 className="line-clamp-2 text-headline-sm font-bold leading-snug text-on-surface">{card.title}</h4>
+          <h4 className="line-clamp-2 text-headline-sm font-bold leading-snug text-on-surface"><NavCardLink>{card.title}</NavCardLink></h4>
         </div>
         <PriceTag label={priceLabel} />
       </div>
@@ -508,7 +509,7 @@ function RecurringRow({ card, surface, position }: { card: RecurringCardData; su
             tag={lead.kind === "event" ? <TypeTag tag="EVENT" kind="event" /> : scopeTag(happeningTypeTag(lead.happening, lead.occurrence.exact))}
             when={dateLabel}
           />
-          <h4 className="line-clamp-2 text-headline-sm font-bold leading-snug text-on-surface">{card.title}</h4>
+          <h4 className="line-clamp-2 text-headline-sm font-bold leading-snug text-on-surface"><NavCardLink>{card.title}</NavCardLink></h4>
           {venue ? <p className="truncate text-label-sm font-medium text-on-surface-variant">{venue}</p> : null}
         </div>
         <PriceTag label={priceLabel} />
@@ -570,6 +571,7 @@ function FestivalRow({ happening, surface, position }: { happening: Happening; s
 
   return (
     <NavCard
+      linked
       href={`/happening/${happening.id}`}
       ariaLabel={happening.title}
       onPointerDown={() => prefetchHappening(happening.id)}
@@ -610,7 +612,7 @@ function FestivalRow({ happening, surface, position }: { happening: Happening; s
               <span className="text-label-sm font-bold text-secondary">{happening.editorial_tag}</span>
             ) : null}
           </div>
-          <h4 className="pt-1 text-headline-md font-extrabold leading-tight text-on-surface lg:line-clamp-2 lg:text-headline-sm">{happening.title}</h4>
+          <h4 className="pt-1 text-headline-md font-extrabold leading-tight text-on-surface lg:line-clamp-2 lg:text-headline-sm"><NavCardLink>{happening.title}</NavCardLink></h4>
         </div>
         <PriceTag label={priceLabel} variant="banner" />
       </div>
@@ -657,12 +659,20 @@ function FestivalRow({ happening, surface, position }: { happening: Happening; s
   );
 }
 
+const PRICE_ON_SITE: PriceLabel = { text: "Price on site", kind: "price" };
+
 function EventRow({ event, surface, position }: { event: EventItem; surface?: FeedCardSurface; position?: number }) {
   const now = useNow();
   const eventDate = eventDateLabel(event, now);
   const eventLive = eventIsInProgress(event, now);
   const eventTime = formatEventTimeSpan(event.starts_at, event.ends_at);
   const priceLabel = priceLabelForEvent(event);
+  // An event with no known price and not free (`price_from` null) gets a muted
+  // "Price on site" tag rather than an empty corner, so the card says the price
+  // is unknown instead of looking unpriced by mistake. Free and known prices are
+  // unchanged. Only the card's tag shows the placeholder; `priceLabel` stays
+  // null for the GoodWithKids copy and the preview.
+  const priceOnSite = priceLabel === null ? PRICE_ON_SITE : null;
   // Own photo -> the linked venue's photo -> the category tile (event
   // categories are a subset of the happening ones: lib/events/image.ts).
   const thumbnail = eventImageFor(event);
@@ -688,9 +698,9 @@ function EventRow({ event, surface, position }: { event: EventItem; surface?: Fe
             when={eventLive ? eventOnNowLabel(event.ends_at, now) : eventDate}
             trailing={event.venue_name}
           />
-          <h4 className="line-clamp-2 text-headline-sm font-bold leading-snug text-on-surface">{event.name}</h4>
+          <h4 className="line-clamp-2 text-headline-sm font-bold leading-snug text-on-surface"><NavCardLink>{event.name}</NavCardLink></h4>
         </div>
-        <PriceTag label={priceLabel} />
+        <PriceTag label={priceLabel ?? priceOnSite} muted={priceLabel === null} />
       </div>
 
       {oneLinerSummary(event.description) ? (
