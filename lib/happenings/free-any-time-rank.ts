@@ -57,3 +57,51 @@ export function rankFreeAnyTime(items: readonly FreeAnyTimeItem[]): FreeAnyTimeI
     .sort((a, b) => a.penalty - b.penalty || a.index - b.index)
     .map((x) => x.item);
 }
+
+/**
+ * Low-intent "Free any time" rows: things that are free but nobody plans a
+ * day around. Dropped entirely (not marked down), so /free and the Home rows
+ * only carry parks, walks, viewpoints, museums, galleries, markets, free
+ * tours and broadly useful free things.
+ *
+ *  - place categories: cemetery, library, church, street, shopping street
+ *  - names: a cemetery/necropolis/library, a church, a plaque, a bridge, a
+ *    street or lane (name ends in it), "lecture"/"professorial"/"public talk"
+ *  - descriptions: a lecture or public conversation (a happening's summary)
+ *  - audience entitlements: any niche audience (over 60s, under-18s, carers,
+ *    "for local groups", parents, accessibility groups...) via nicheAudience
+ *
+ * `placeCategory` is the raw `places.category` (free text). Happenings have
+ * none, so only the name and description rules apply to them.
+ */
+const LOW_INTENT_PLACE_CATEGORIES = new Set(["cemetery", "graveyard", "necropolis", "library", "church", "street", "shopping street", "lane"]);
+
+const LOW_INTENT_NAME =
+  /\b(?:cemetery|cemeteries|graveyard|necropolis|librar(?:y|ies)|church|plaques?|bridge|lectures?|professorial)\b|\b(?:street|lane)s?\s*$/i;
+
+const LOW_INTENT_DESCRIPTION = /\blectures?\b|\bprofessorial\b|\bpublic (?:talks?|conversations?)\b/i;
+
+/**
+ * Landmarks people do plan a visit around, even though their category is a
+ * church or cemetery: St Giles', St Mary's, Greyfriars Kirkyard, Old Calton.
+ */
+const LANDMARK_EXCEPTION = /\bcathedral\b|\bgreyfriars kirk(?:yard)?\b|\bold calton\b/i;
+
+/** Carer tickets and "for local groups" tours are entitlements for a named group, so they are caught by the audience rules below. */
+const GROUP_ENTITLEMENT = /\bcarers?\b|\bfor local groups?\b/i;
+
+export function isLowIntentFree(row: {
+  name?: string | null;
+  description?: string | null;
+  placeCategory?: string | null;
+}): boolean {
+  const name = (row.name ?? "").trim();
+  const description = row.description ?? "";
+  if (LANDMARK_EXCEPTION.test(name) && !GROUP_ENTITLEMENT.test(name)) return false;
+  if (row.placeCategory && LOW_INTENT_PLACE_CATEGORIES.has(row.placeCategory.trim().toLowerCase())) return true;
+  if (LOW_INTENT_NAME.test(name)) return true;
+  if (LOW_INTENT_DESCRIPTION.test(description) || LOW_INTENT_DESCRIPTION.test(name)) return true;
+  if (GROUP_ENTITLEMENT.test(name)) return true;
+  if (nicheAudience(name, description) !== null) return true;
+  return false;
+}

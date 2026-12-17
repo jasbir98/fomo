@@ -143,7 +143,7 @@ export function InstallHint() {
   // Storage-backed gates, resolved once client-side. Reads external,
   // client-only state for the first time, so the deferred setState is this
   // codebase's standard escape hatch for react-hooks/set-state-in-effect
-  // (see AmbientWeather.tsx, app/signin/page.tsx).
+  // (see app/signin/page.tsx).
   useEffect(() => {
     if (countSession() >= MIN_SESSIONS_BEFORE_SHOWING) queueMicrotask(() => setReturning(true));
     if (readInt(SHOWN_COUNT_KEY) >= MAX_TOTAL_SHOWS) return;

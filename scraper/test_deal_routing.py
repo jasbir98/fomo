@@ -633,7 +633,7 @@ class TopicSliceTests(unittest.TestCase):
 
     def test_dated_holiday_topics_keep_their_two_days(self):
         topics = weekly.topics_for(date(2026, 12, 5))
-        dated = [t for t in topics if t not in weekly.TOPICS]
+        dated = [t for t in topics if t not in weekly.TOPICS and t.name not in weekly.seasonal.SEASONAL_NAMES]
         self.assertTrue(dated)
         for topic in dated:
             self.assertEqual(len(weekly.topic_days(topic)), 2)

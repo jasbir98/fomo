@@ -2,6 +2,7 @@ import type { Db } from "@/lib/supabase/types";
 import type { EventItem, EventVenue } from "@/lib/types";
 import { eventIsLive, DEFAULT_EVENT_DURATION_MS } from "@/lib/events/format";
 import { cleanEventDescription } from "@/lib/events/description";
+import { inferEventCategory } from "@/lib/events/infer-category";
 
 /**
  * The linked venue (`events.place_id -> places.id`, filled by
@@ -70,7 +71,18 @@ function withCleanDescription(raw: RawEvent): EventItem {
   const { place, ...rest } = raw;
   const row: EventItem = place === undefined ? (rest as EventItem) : { ...(rest as EventItem), place: flattenVenue(place) };
   const cleaned = cleanEventDescription(row.description, row.name);
-  return cleaned === row.description ? row : { ...row, description: cleaned };
+  return withInferredCategory(cleaned === row.description ? row : { ...row, description: cleaned });
+}
+
+/**
+ * Fills a category only where the source left none ("other" from allevents /
+ * eventbrite scrapes, or null). A real category is never overridden. Read-time
+ * only: nothing is written back — see lib/events/infer-category.ts.
+ */
+function withInferredCategory(row: EventItem): EventItem {
+  if (row.category && row.category !== "other") return row;
+  const inferred = inferEventCategory(row.name, row.description, row.venue_name);
+  return inferred ? { ...row, category: inferred } : row;
 }
 
 /**

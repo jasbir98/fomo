@@ -65,6 +65,7 @@ import upsert_happenings as upsert_module  # noqa: E402
 from deal_sources.runner import DealRunResult, markdown_section as deal_sources_markdown, run_deal_sources, summary_json as deal_sources_summary  # noqa: E402
 from web_fetch import USER_AGENT, TextParser, _looks_like_challenge_page, robot_allows  # noqa: E402,F401
 from school_holidays import upcoming_holiday, warn_if_stale  # noqa: E402
+import seasonal_topics as seasonal  # noqa: E402
 from record_checks import record_is_fully_expired, saving_figures_stated_on_page, stated_on_page, weekly_days_stated_on_page  # noqa: E402
 
 WEEKLY_CAP_USD = 3.00
@@ -238,8 +239,8 @@ def holiday_topics(today: date) -> tuple[Topic, ...]:
 
 
 def topics_for(today: date) -> tuple[Topic, ...]:
-    """The static TOPICS plus any dated school-holiday topics for `today`."""
-    return TOPICS + holiday_topics(today)
+    """The static TOPICS plus dated school-holiday and seasonal-moment topics for `today`."""
+    return TOPICS + holiday_topics(today) + seasonal.seasonal_topics(today, Topic)
 
 
 # --- daily topic slices (--topic-slice auto) -----------------------------------------------------
@@ -271,6 +272,10 @@ def _static_topic_days() -> dict[str, frozenset[int]]:
 
 def topic_days(topic: Topic) -> frozenset[int]:
     """The weekdays (Monday = 0) this topic runs on under --topic-slice auto."""
+    if topic.name in seasonal.SEASONAL_NAMES:
+        # Time-critical (Christmas, Hogmanay ...): every day while active. seasonal_topics caps
+        # how many are active at once, so this stays a handful of topics a day.
+        return frozenset(range(7))
     static = _static_topic_days()
     if topic.name in static:
         return static[topic.name]

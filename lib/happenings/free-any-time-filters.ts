@@ -41,8 +41,7 @@ export function typeToTypeBucket(rawLabel: string | null): string {
   if (
     normalized === "museum" ||
     normalized === "gallery" ||
-    normalized === "arts centre" ||
-    normalized === "library"
+    normalized === "arts centre"
   ) {
     return "Museums & galleries";
   }
@@ -63,8 +62,6 @@ export function typeToTypeBucket(rawLabel: string | null): string {
   // Historic sites
   if (
     normalized === "historic site" ||
-    normalized === "church" ||
-    normalized === "cemetery" ||
     normalized === "castle" ||
     normalized === "monument"
   ) {

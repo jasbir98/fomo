@@ -17,6 +17,7 @@
 import { CITY } from "@/lib/city";
 import { cardImageUrl, isPhotoImage } from "@/lib/happenings/hero";
 import { NO_VENUE_KEY, normalizeVenueKey } from "@/lib/events/identity";
+import { FILLER_OPENER } from "@/lib/events/description";
 import type { FeedCardData } from "@/lib/happenings/feed-types";
 import type { AffinityMap } from "./affinity";
 import { MORE_BOOST_WEIGHT, baseScore, coveredKeys, hasTaste, ineligible, personalReason } from "./for-you";
@@ -92,7 +93,7 @@ const DAY_ONLY_PARTS = new Set(["today", "tonight", "tomorrow"]);
 /** A part that restates the card instead of saying why it ranked: "An event at The Jazz Bar", "from £1". Better no reason line than this. */
 function isFillerPart(part: string): boolean {
   const p = part.trim();
-  return /^an? (?:[\w&]+ ){0,3}?(?:event|show|gig|night)s? at\b/i.test(p) || /^from £\s?[\d.]+$/i.test(p);
+  return FILLER_OPENER.test(p) || /^from £\s?[\d.]+$/i.test(p);
 }
 
 /** "Free · today" -> "Free"; "today" -> null. */

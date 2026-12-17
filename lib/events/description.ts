@@ -45,6 +45,37 @@ const JUNK_PATTERNS: RegExp[] = [
 /** Min letters for a description to count as real copy. */
 export const MIN_DESCRIPTION_LETTERS = 15;
 
+/**
+ * A sentence that only restates the listing: "An event at The Jazz Bar",
+ * "A comedy show at The Stand". Shared with lib/personalise/top-picks.ts.
+ * KEEP IN SYNC with scripts/lib/junk-description.mjs.
+ */
+export const FILLER_OPENER = /^an? (?:[\w&]+ ){0,3}?(?:event|show|gig|night)s? at\b/i;
+
+/** "Live music at <venue>" style openers: the fallback sentence says the same. */
+export const LIVE_MUSIC_OPENER = /^live music at\b/i;
+
+/** Sentences that are only ticket/date/price boilerplate, not content. */
+const BOILERPLATE_SENTENCE =
+  /^(?:tickets?\b|doors\b|from £|£\s?[\d.]|via \w|(?:on |at )?(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.? \d|\d{1,2}(?::\d{2})?\s?(?:am|pm)\b)/i;
+
+function isFillerSentence(s: string): boolean {
+  return FILLER_OPENER.test(s) || LIVE_MUSIC_OPENER.test(s);
+}
+
+/**
+ * Drops a leading filler sentence. Returns "" when nothing but filler and
+ * ticket/date boilerplate is left, otherwise the remaining real copy.
+ */
+function stripFiller(text: string): string {
+  // Abbreviations ("St. Cuthbert", "Dr. X") are not sentence ends.
+  const sentences = text.split(/(?<!\b(?:St|Dr|Mr|Mrs|Ms|Prof|Rd|Ave|vs|No|Ltd|Co|Inc)\.)(?<=[.!?])\s+/);
+  if (!isFillerSentence(sentences[0])) return text;
+  const rest = sentences.slice(1);
+  if (rest.every((s) => BOILERPLATE_SENTENCE.test(s.trim()))) return "";
+  return rest.join(" ").trim();
+}
+
 function foldForCompare(s: string): string {
   return s
     .normalize("NFKD")
@@ -65,18 +96,23 @@ export function cleanEventDescription(raw: string | null | undefined, name?: str
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const lowered = trimmed.toLowerCase().replace(/[\s.!:\-–—]+$/g, "").replace(/\s+/g, " ");
+  // Filler-only ("An event at The Jazz Bar on Fri 3 Oct. Tickets from £5 via
+  // Skiddle.") is no description at all; a real sentence after it is kept.
+  const body = stripFiller(trimmed).trim();
+  if (!body) return null;
+
+  const lowered = body.toLowerCase().replace(/[\s.!:\-–—]+$/g, "").replace(/\s+/g, " ");
   if (JUNK_EXACT.has(lowered)) return null;
   if (JUNK_PATTERNS.some((re) => re.test(lowered))) return null;
 
-  const letters = (trimmed.match(/\p{L}/gu) ?? []).length;
+  const letters = (body.match(/\p{L}/gu) ?? []).length;
   if (letters < MIN_DESCRIPTION_LETTERS) return null;
 
   if (name) {
     const n = foldForCompare(name);
-    if (n && foldForCompare(trimmed) === n) return null;
+    if (n && foldForCompare(body) === n) return null;
   }
-  return trimmed;
+  return body;
 }
 
 // Label per lib/events/categories.ts EventCategory slug (that module is
@@ -90,6 +126,11 @@ const CATEGORY_LABEL: Record<string, string> = {
   sports: "Sport",
   food: "A food & drink event",
   family: "A family event",
+  // Filled in at read time by lib/events/infer-category.ts (HappeningCategory slugs).
+  wellness: "A wellness session",
+  tours: "A tour",
+  cinema: "A screening",
+  outdoors: "An outdoor event",
   other: "An event",
 };
 
@@ -105,7 +146,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 /**
  * Plain factual sentence built only from fields already on the row, for when
  * there is no usable description. Never invents anything — each clause is
- * omitted when its field is missing.
+ * omitted when its field is missing. Null for category other/null.
  * e.g. "Live music at Usher Hall on Fri 3 Oct at 19:30. Tickets from £22 via Ticketmaster."
  */
 export function buildEventFallbackDescription(
@@ -113,8 +154,11 @@ export function buildEventFallbackDescription(
     EventItem,
     "category" | "venue_name" | "city" | "starts_at" | "is_free" | "price_from" | "currency" | "provider" | "ticket_url"
   >
-): string {
-  const label = CATEGORY_LABEL[event.category ?? "other"] ?? CATEGORY_LABEL.other;
+): string | null {
+  // Generic "An event at <venue>" lines add nothing the detail page doesn't
+  // already show (date, venue, price), so uncategorised events get no line.
+  if (!event.category || event.category === "other") return null;
+  const label = CATEGORY_LABEL[event.category] ?? CATEGORY_LABEL.other;
   let sentence = event.venue_name ? `${label} at ${event.venue_name}` : label;
 
   const date = formatEventDate(event.starts_at);
