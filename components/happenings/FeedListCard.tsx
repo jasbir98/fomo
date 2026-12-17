@@ -578,26 +578,30 @@ function FestivalRow({ happening, surface, position }: { happening: Happening; s
         trackCardOpened("festival", happening.id, surface, position, happening.is_free);
         onOpen?.();
       }}
-      className="flex h-full cursor-pointer flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-level-2 lg:flex-row lg:rounded-2xl lg:shadow-level-1"
+      className="@container h-full cursor-pointer overflow-hidden rounded-3xl bg-surface-container-lowest shadow-level-2 lg:rounded-2xl lg:shadow-level-1"
     >
+      <div className="flex h-full flex-col @lg:flex-row">
       {/* Full-width banner on phones — the feed's max container is 480px (see
           e.g. app/(shell)/happening/[id]/page.tsx's own max-w-[480px]), so
           that's the realistic upper bound for the CDN/next-image transform
           width. In the desktop grids the photo sits on the left instead: a
           banner on top made this card twice as tall as the compact cards,
-          and every card in its row stretched to match. */}
+          and every card in its row stretched to match. The photo only moves
+          to the side when the card itself is wide (container query): the
+          desktop grids' columns are ~220px, and a side photo left the text
+          column too narrow, so the price badge and domain were clipped. */}
       <SmartImage
         src={bannerImage}
         alt=""
         width={480}
         height={112}
         sizes="(min-width: 1024px) 260px, (max-width: 480px) 100vw, 480px"
-        className="h-28 w-full object-cover lg:h-auto lg:w-[38%] lg:shrink-0 lg:self-stretch"
+        className="h-28 w-full object-cover @lg:h-auto @lg:w-[38%] @lg:shrink-0 @lg:self-stretch"
       />
-      <div className="flex flex-col gap-3 p-3.5 lg:min-w-0 lg:flex-1 lg:gap-2">
+      <div className="flex min-w-0 flex-col gap-3 p-3.5 @lg:flex-1 lg:gap-2">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={`rounded-full px-2 py-0.5 text-label-sm font-bold uppercase tracking-wide ${kindStyle("festival").className}`}>
               Festival
             </span>
@@ -647,6 +651,7 @@ function FestivalRow({ happening, surface, position }: { happening: Happening; s
         {ctaLabel}
         <Icon name="north_east" size={16} />
       </a>
+      </div>
       </div>
     </NavCard>
   );

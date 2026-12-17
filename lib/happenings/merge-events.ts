@@ -405,9 +405,176 @@ export function mergeProviderEventsIntoCards(
  *  this of each other — keeps a matinee and an evening show apart. */
 export const DEDUPE_MAX_START_GAP_MS = 3 * 60 * 60 * 1000;
 
+/** Two geocoded rows this close are treated as the same venue even when the
+ *  free-text venue names disagree ("5 Queen St" / "No. 5 Queen Street"). */
+export const SAME_VENUE_RADIUS_M = 150;
+
+/** True when the row's start is a date-only placeholder: midnight UTC or
+ *  local midnight (allevents / Eventbrite store "19 Dec" as T00:00). */
+function isDateOnlyStart(iso: string, timeZone: string): boolean {
+  const d = new Date(iso);
+  if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0) return true;
+  return clockTime(iso, timeZone) === null;
+}
+
+function distanceM(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const R = 6371000;
+  const rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad;
+  const dLng = (bLng - aLng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Sold-out / "75% SOLD" banners, "+ support" / "+ more TBA" lineup tails and
+ *  " // Edinburgh" city tails: marketing decoration, not the event's name. */
+const SOLD_RE = /\b\d{1,3}\s*%\s*sold(\s*out)?\b|\b(almost\s+|nearly\s+)?sold\s*out\b|\bselling\s+fast\b|\b(few|final|last|limited)\s+(tickets|release)(\s+left)?\b/gi;
+const LINEUP_TAIL_RE = /\s*\+\s*(more\s+)?(tba|tbc|tbd|support|supports|special\s+guests?|guests?|friends|more|others)\b.*$/i;
+const CITY_TAIL_RE = /\s*(\/\/|@)\s*.+$|\s+in\s+edinburgh(\s+\d{4})?\s*$|\s*[-–—]\s*edinburgh\s*$/i;
+
+function cleanDedupeTitle(name: string): string {
+  let t = name.replace(SOLD_RE, " ");
+  t = t.replace(LINEUP_TAIL_RE, "");
+  t = t.replace(CITY_TAIL_RE, "");
+  return t.replace(/\s+/g, " ").trim();
+}
+
+/** Edinburgh words never distinguish two Edinburgh listings. */
+const LOCAL_TOKENS = new Set(["edinburgh", "edinburghs", "scotland", "uk"]);
+/** Another city in a title means a different (or mis-geocoded) event. */
+const OTHER_CITIES = new Set(["liverpool", "glasgow", "london", "manchester", "newcastle", "aberdeen", "dundee", "birmingham", "leeds", "bristol", "belfast", "cardiff", "sheffield", "nottingham", "inverness", "stirling", "perth", "brighton", "oxford", "cambridge"]);
+/** Venue words too generic to establish identity on their own. */
+const GENERIC_VENUE_TOKENS = new Set(["bar", "pub", "club", "hall", "room", "rooms", "cafe", "centre", "center", "theatre", "arena", "street", "road", "house", "church", "park", "gardens", "garden", "studio", "restaurant", "hotel"]);
+
+interface DedupeTitle {
+  /** Headline tokens (first segment) — "TTF" of "TTF - The Ultimate ...". */
+  head: string;
+  /** All distinctive tokens, Edinburgh words removed. */
+  tokens: Set<string>;
+  /** Raw first-segment words incl. stopwords, for acronym matching. */
+  headWords: string[];
+  exact: string;
+  numbers: Set<string>;
+}
+
+function dedupeTitle(name: string, venue: string | null): DedupeTitle {
+  const cleaned = cleanDedupeTitle(name);
+  const base = tokenSet(cleaned);
+  const tokens = new Set([...base].filter((t) => !LOCAL_TOKENS.has(t)));
+  const finalTokens = tokens.size > 0 ? tokens : base;
+  const firstSeg = cleaned.split(/\s+[-–—:|]\s+|:\s+|\s*\|\s*/)[0] ?? cleaned;
+  const headWords = firstSeg
+    .toLowerCase()
+    .replace(/['\u2019]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  return {
+    head: normalizeText(firstSeg),
+    tokens: finalTokens,
+    headWords,
+    exact: normalizeText(normalizeEventTitle(name, venue)) || name.trim().toLowerCase(),
+    numbers: titleNumbers(cleaned),
+  };
+}
+
+/** `same`: the venue NAMES agree. `near`: names disagree (or are missing) but
+ *  the coordinates are within `SAME_VENUE_RADIUS_M`. */
+type VenueRelation = "same" | "near" | "unknown" | "different";
+
+function venueRelation(a: EventItem, b: EventItem): VenueRelation {
+  const near =
+    a.lat != null && a.lng != null && b.lat != null && b.lng != null && distanceM(a.lat, a.lng, b.lat, b.lng) <= SAME_VENUE_RADIUS_M;
+  const ka = normalizeVenueKey(a.venue_name);
+  const kb = normalizeVenueKey(b.venue_name);
+  if (ka === NO_VENUE_KEY || kb === NO_VENUE_KEY) return near ? "near" : "unknown";
+  if (ka === kb) return "same";
+  const ta = new Set(ka.split(" "));
+  const tb = new Set(kb.split(" "));
+  const [small, large] = ta.size <= tb.size ? [ta, tb] : [tb, ta];
+  if ([...small].every((t) => large.has(t)) && [...small].some((t) => !GENERIC_VENUE_TOKENS.has(t))) return "same";
+  if (isSameVenue(a.venue_name, b.venue_name)) return "same";
+  return near ? "near" : "different";
+}
+
+function cityConflict(a: Set<string>, b: Set<string>): boolean {
+  for (const t of a) if (OTHER_CITIES.has(t) && !b.has(t)) return true;
+  for (const t of b) if (OTHER_CITIES.has(t) && !a.has(t)) return true;
+  return false;
+}
+
+/** Numbers in a title other than years ("age 3-6", "Vol 2", "31st"): two
+ *  titles whose numbers all differ are different editions/sessions. */
+function titleNumbers(name: string): Set<string> {
+  const nums = name.match(/\d+/g) ?? [];
+  return new Set(nums.filter((n) => !YEAR_RE.test(n) && n.length <= 3));
+}
+
+function numbersConflict(a: Set<string>, b: Set<string>): boolean {
+  if (a.size === 0 || b.size === 0) return false;
+  for (const n of a) if (b.has(n)) return false;
+  return true;
+}
+
+/** Words that mark a different session of the same night/venue: one title
+ *  carrying one while the other lacks it ("Hogmanay Dinner" vs "Hogmanay"). */
+const DIFFERENTIATOR_TOKENS = new Set(["dinner", "lunch", "brunch", "breakfast", "afternoon", "matinee", "kids", "children", "childrens", "family", "workshop", "class", "masterclass", "tasting", "vip", "daytime", "adults", "teens", "babies", "toddlers"]);
+/** Title words too common to establish that two titles are one event. */
+const GENERIC_TITLE_TOKENS = new Set(["party", "nye", "new", "year", "years", "eve", "hogmanay", "christmas", "xmas", "night", "show", "festive", "special", "celebration", "ticket", "tickets", "club", "event", "annual"]);
+
+function hasDifferentiator(a: Set<string>, b: Set<string>): boolean {
+  for (const t of a) if (DIFFERENTIATOR_TOKENS.has(t) && !b.has(t)) return true;
+  for (const t of b) if (DIFFERENTIATOR_TOKENS.has(t) && !a.has(t)) return true;
+  return false;
+}
+
+function acronymMatch(single: string, words: string[]): boolean {
+  return single.length >= 3 && words.length >= 3 && words.map((w) => w[0]).join("") === single;
+}
+
+/** Are two provider titles the same event, given the venue relation? Strong
+ *  rules also allow an unknown venue; the looser ones need a confirmed one. */
+function providerTitlesMatch(a: DedupeTitle, b: DedupeTitle, venue: VenueRelation): boolean {
+  if (venue === "different") return false;
+  if (cityConflict(a.tokens, b.tokens)) return false;
+  if (numbersConflict(a.numbers, b.numbers)) return false;
+  if (a.exact === b.exact) return true;
+  if (hasDifferentiator(a.tokens, b.tokens)) return false;
+  if (isTokenSetMatch(a.tokens, b.tokens)) return true;
+  if (venue !== "same") return false;
+
+  let shared = 0;
+  let distinctive = 0;
+  for (const t of a.tokens) {
+    if (!b.tokens.has(t)) continue;
+    shared++;
+    if (!GENERIC_TITLE_TOKENS.has(t)) distinctive++;
+  }
+  const min = Math.min(a.tokens.size, b.tokens.size);
+  // Same night, same room, one title wholly inside the other
+  // ("Blue Christmas 2026" / "Blue Christmas 2026 from Jed Potts ...").
+  // (Titles sharing only "NYE Party"-style filler don't count.)
+  if (distinctive > 0 && min >= 2 && shared === min) return true;
+  // Mostly the same words ("TTF - The Ultimate Christmas Party" /
+  // "The Time Frequency - THE ULTIMATE CHRISTMAS PARTY").
+  if (distinctive > 0 && shared >= 3 && shared / min >= 0.75) return true;
+  // One title is just the other's headline ("TTF" / "TTF - The Ultimate
+  // Christmas Party"), or its acronym ("TTF" / "The Time Frequency - ...").
+  const aAll = [...a.tokens].join(" ");
+  const bAll = [...b.tokens].join(" ");
+  if ((a.head && a.head === bAll) || (b.head && b.head === aAll)) return true;
+  if (b.tokens.size === 1 && acronymMatch(bAll, a.headWords)) return true;
+  if (a.tokens.size === 1 && acronymMatch(aAll, b.headWords)) return true;
+  return false;
+}
+
 /** True if `candidate` should replace `existing` when both describe the same
- *  event: has a price > has an image > provider priority > earlier start. */
-function isBetterProviderEvent(candidate: EventItem, existing: EventItem): boolean {
+ *  event: a real start time > has a price > has an image > provider priority
+ *  > earlier start. */
+function isBetterProviderEvent(candidate: EventItem, existing: EventItem, timeZone: string): boolean {
+  const cTime = !isDateOnlyStart(candidate.starts_at, timeZone);
+  const eTime = !isDateOnlyStart(existing.starts_at, timeZone);
+  if (cTime !== eTime) return cTime;
+
   const cPrice = candidate.price_from != null;
   const ePrice = existing.price_from != null;
   if (cPrice !== ePrice) return cPrice;
@@ -420,60 +587,68 @@ function isBetterProviderEvent(candidate: EventItem, existing: EventItem): boole
   const ePri = PROVIDER_PRIORITY[existing.provider] ?? 0;
   if (cPri !== ePri) return cPri > ePri;
 
-  // Final tiebreak: the earlier start (the door/on-sale time most likely to
-  // be correct when times disagree slightly).
-  return new Date(candidate.starts_at).getTime() < new Date(existing.starts_at).getTime();
+  // Then the earlier start (the door/on-sale time most likely to be correct
+  // when times disagree slightly), then the fuller title ("TTF" loses to
+  // "TTF - The Ultimate Christmas Party").
+  const cMs = new Date(candidate.starts_at).getTime();
+  const eMs = new Date(existing.starts_at).getTime();
+  if (cMs !== eMs) return cMs < eMs;
+  return candidate.name.length > existing.name.length;
 }
 
 /**
- * Collapses provider-vs-provider duplicates — Ticketmaster, Skiddle and
- * Songkick regularly list the same gig, and because each provider upserts on
- * its own (provider, provider_event_id) the DB holds them as separate rows
- * (the ingest-time cross-source dedupe in scripts/daily-sources.mjs only
- * works within one run).
+ * Collapses provider-vs-provider duplicates — Ticketmaster, Skiddle,
+ * Eventbrite and allevents regularly list the same night, and because each
+ * provider upserts on its own (provider, provider_event_id) the DB holds them
+ * as separate rows.
  *
- * Two rows are the same event when their normalised titles (venue/city
- * suffixes stripped — see lib/events/identity.ts, "Don Broco @ Edinburgh Corn
- * Exchange" == "Don Broco"), local calendar day and venue key all agree AND
- * their start times are within `DEDUPE_MAX_START_GAP_MS`, so a matinee and an
- * evening show at one venue stay separate, as do two different acts on one
- * night. If either row has no venue, title + day + the time guard decide.
+ * Two rows are the same event when ALL of:
+ *  - same local calendar day;
+ *  - compatible times: either is a date-only placeholder (T00:00, which
+ *    matches any time that day) or the starts are within
+ *    `DEDUPE_MAX_START_GAP_MS` (a matinee and an evening show stay apart);
+ *  - the venues are not provably different: same venue key, one name inside
+ *    the other, or coordinates within `SAME_VENUE_RADIUS_M` (a missing venue
+ *    is "unknown", not a mismatch);
+ *  - titles match (`providerTitlesMatch`): equal headline, or token-set match
+ *    after dropping sold-out banners, "+ support"/"+ more TBA" tails,
+ *    " // Edinburgh", " | ..." and years; looser containment / acronym rules
+ *    apply only when the venue is positively the same.
  * On a collapse the better row is kept (`isBetterProviderEvent`); order of
  * first appearance is preserved.
  */
 export function dedupeProviderEvents(events: EventItem[], timeZone: string): EventItem[] {
   const out: EventItem[] = [];
-  // title|day -> indexes into `out` of the kept rows in that bucket
-  const buckets = new Map<string, number[]>();
-  const venueKeys: string[] = [];
+  const titles: DedupeTitle[] = [];
+  const dateOnly: boolean[] = [];
+  // local day -> indexes into `out` of the kept rows on that day
+  const byDay = new Map<string, number[]>();
 
   for (const event of events) {
     const dayDate = localDayDate(new Date(event.starts_at), timeZone);
-    const title = normalizeText(normalizeEventTitle(event.name, event.venue_name)) || event.name.trim().toLowerCase();
-    const venueKey = normalizeVenueKey(event.venue_name);
-    const bucketKey = `${title}|${dayDate}`;
+    const title = dedupeTitle(event.name, event.venue_name);
     const startMs = new Date(event.starts_at).getTime();
+    const eventDateOnly = isDateOnlyStart(event.starts_at, timeZone);
 
-    const bucket = buckets.get(bucketKey) ?? [];
+    const bucket = byDay.get(dayDate) ?? [];
     const matchIdx = bucket.find((idx) => {
       const other = out[idx];
-      const otherKey = venueKeys[idx];
-      const venueCompatible = venueKey === NO_VENUE_KEY || otherKey === NO_VENUE_KEY || venueKey === otherKey;
-      if (!venueCompatible) return false;
-      return Math.abs(new Date(other.starts_at).getTime() - startMs) <= DEDUPE_MAX_START_GAP_MS;
+      if (!eventDateOnly && !dateOnly[idx] && Math.abs(new Date(other.starts_at).getTime() - startMs) > DEDUPE_MAX_START_GAP_MS) {
+        return false;
+      }
+      return providerTitlesMatch(title, titles[idx], venueRelation(event, other));
     });
 
     if (matchIdx === undefined) {
       bucket.push(out.length);
-      buckets.set(bucketKey, bucket);
+      byDay.set(dayDate, bucket);
       out.push(event);
-      venueKeys.push(venueKey);
-    } else if (isBetterProviderEvent(event, out[matchIdx])) {
+      titles.push(title);
+      dateOnly.push(eventDateOnly);
+    } else if (isBetterProviderEvent(event, out[matchIdx], timeZone)) {
       out[matchIdx] = event;
-      // Keep a real venue key if the survivor lacked one.
-      if (venueKey !== NO_VENUE_KEY) venueKeys[matchIdx] = venueKey;
-    } else if (venueKeys[matchIdx] === NO_VENUE_KEY) {
-      venueKeys[matchIdx] = venueKey;
+      titles[matchIdx] = title;
+      dateOnly[matchIdx] = eventDateOnly;
     }
   }
   return out;

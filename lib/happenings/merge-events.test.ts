@@ -202,3 +202,186 @@ test("dedupeHappenings: different shows, different venues, weekly line-ups and m
   const deal2 = hap({ id: "d2", kind: "deal", title: "Student tickets", starts_at: "2026-11-07T19:00:00Z" });
   assert.equal(dedupeHappenings([deal1, deal2], NOW, TZ).length, 2);
 });
+
+// ---- provider/provider dedupe: date-only vs timed, decorated titles ----
+
+function pair(
+  a: Partial<EventItem> & Pick<EventItem, "name" | "starts_at">,
+  b: Partial<EventItem> & Pick<EventItem, "name" | "starts_at">
+): EventItem[] {
+  return dedupeProviderEvents(
+    [
+      ev({ id: "a", provider: "allevents", ...a }),
+      ev({ id: "b", provider: "skiddle", ...b }),
+    ],
+    TZ
+  );
+}
+
+test("date-only 00:00 row merges with the timed copy; the timed row survives", () => {
+  const out = pair(
+    { name: "FLY | NYE HOGMANAY EDINBURGH", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "Edinburgh Corn Exchange", lat: 55.926128, lng: -3.24748 },
+    { name: "FLY | NYE HOGMANAY EDINBURGH", starts_at: "2026-12-31T21:00:00+00:00", venue_name: "O2 Corn Exchange Edinburgh", lat: 55.926128, lng: -3.24748 }
+  );
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, "b");
+});
+
+test("TTF: abbreviated, spelled-out and bare-acronym listings are one event", () => {
+  const rows = [
+    ev({ id: "ae", provider: "allevents", name: "TTF - The Ultimate Christmas Party", starts_at: "2026-12-19T00:00:00+00:00", venue_name: "Edinburgh Corn Exchange" }),
+    ev({ id: "sk", provider: "skiddle", name: "The Time Frequency - THE ULTIMATE CHRISTMAS PARTY", starts_at: "2026-12-19T18:00:00+00:00", venue_name: "Corn Exchange, Edinburgh" }),
+    ev({ id: "tm", provider: "ticketmaster", name: "TTF", starts_at: "2026-12-19T18:00:00+00:00", venue_name: "O2 Corn Exchange Edinburgh" }),
+  ];
+  assert.equal(dedupeProviderEvents(rows, TZ).length, 1);
+});
+
+test("sold-out banner and '+ Support' tails don't split the Loft Party NYE listings", () => {
+  const rows = [
+    ev({ id: "e1", provider: "eventbrite", name: "NYE'26 - 75% SOLD The Loft Party Leith - Shaka Loves You + Support", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "The Port of Leith Distillery, Restaurant & Bar", lat: 55.9827151, lng: -3.1754993 }),
+    ev({ id: "e2", provider: "eventbrite", name: "NYE'26 The Loft Party Leith - Shaka Loves You + Support", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "The Port of Leith Distillery, Restaurant & Bar", lat: 55.9827151, lng: -3.1754993 }),
+    ev({ id: "sk", provider: "skiddle", name: "NYE'26 The Loft Party Leith - Shaka Loves You + Support", starts_at: "2026-12-31T20:00:00+00:00", venue_name: "Port Of Leith Distillery Leith, Edinburgh", lat: 55.9827408, lng: -3.1754693 }),
+  ];
+  const out = dedupeProviderEvents(rows, TZ);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, "sk");
+});
+
+test("Glitterati, Bells, GirlyPop, Midwinter and Winter Solstice duplicates collapse", () => {
+  assert.equal(
+    pair(
+      { name: "Glitterati | The Ultimate Hogmanay Party in Edinburgh 2026", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "Brewhemia" },
+      { name: "Glitterati | The Ultimate Hogmanay Party in Edinburgh 2026", starts_at: "2026-12-31T21:00:00+00:00", venue_name: "Brewhemia Edinburgh" }
+    ).length,
+    1
+  );
+  // Venue names disagree; coordinates 3m apart.
+  assert.equal(
+    pair(
+      { name: "The Bells @ No.5 Queen Street: Hogmanay at the old Jam House", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "5 Queen St", lat: 55.95512, lng: -3.195752 },
+      { name: "The Bells @ No.5 Queen Street: Hogmanay at the old Jam House", starts_at: "2026-12-31T19:00:00+00:00", venue_name: "No. 5 Queen Street", lat: 55.9551205, lng: -3.1957518 }
+    ).length,
+    1
+  );
+  assert.equal(
+    pair(
+      { name: "GirlyPop Live's Xmas Era", starts_at: "2026-12-20T00:00:00+00:00", venue_name: "Edinburgh Corn Exchange" },
+      { name: "GirlyPop Live's Xmas Era | O2 Corn Exchange Edinburgh", starts_at: "2026-12-20T12:00:00+00:00", venue_name: "Corn Exchange, Edinburgh" }
+    ).length,
+    1
+  );
+  assert.equal(
+    pair(
+      { name: "Midwinter Celebration: Sauna, Fire, Forage, Feast", starts_at: "2026-12-20T00:00:00+00:00", venue_name: "20 West Shore Road,The Pit,Granton,EH5 1QD,GB", lat: 55.98296, lng: -3.2416 },
+      { name: "Midwinter Celebration: Sauna, Fire, Forage, Feast", starts_at: "2026-12-20T00:00:00+00:00", venue_name: "Granton", lat: 55.9779195, lng: -3.2421983 }
+    ).length,
+    1
+  );
+  assert.equal(
+    pair(
+      { name: "Winter Solstice Gathering : Light a Candle, Not Your Life, On Fire", starts_at: "2026-12-19T00:00:00+00:00", venue_name: "115 Leith Walk, Edinburgh, EH6 8NP, United Kingdom", lat: 55.968651, lng: -3.17313 },
+      { name: "Winter Solstice Gathering : Light a Candle, Not Your Life, On Fire", starts_at: "2026-12-19T00:00:00+00:00", venue_name: "Tidal Yoga Ltd", lat: 55.9685824, lng: -3.1731172 }
+    ).length,
+    1
+  );
+});
+
+test("Nightvision lineup variants and Old Skool Bingo ('Coco' vs 'Coco Boho') collapse", () => {
+  assert.equal(
+    pair(
+      { name: "Nightvision Hogmanay: Ben Hemsley + more TBA // Edinburgh", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "Liquid Room" },
+      { name: "Nightvision Hogmanay - Ben Hemsley + Clouds // Edinburgh", starts_at: "2026-12-31T22:00:00+00:00", venue_name: "Liquid Room Edinburgh" }
+    ).length,
+    1
+  );
+  assert.equal(
+    pair(
+      { name: "Old Skool Bingo Thurs 31st Dec New Years Eve Edinburgh", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "Coco" },
+      { name: "Old Skool Bingo Thurs 31st Dec New Years Eve Edinburgh", starts_at: "2026-12-31T20:00:00+00:00", venue_name: "Coco Boho" }
+    ).length,
+    1
+  );
+});
+
+test("Blue Christmas: same room, one title wholly inside the other", () => {
+  assert.equal(
+    pair(
+      { name: "Blue Christmas 2026", starts_at: "2026-12-20T00:00:00+00:00", venue_name: "La Belle Angèle" },
+      { name: "Blue Christmas 2026 from Jed Potts and the Edinburgh Blues Club", starts_at: "2026-12-20T00:00:00+00:00", venue_name: "La Belle Angele" }
+    ).length,
+    1
+  );
+});
+
+test("negative: same title, same night, different venues far apart stay separate", () => {
+  assert.equal(
+    pair(
+      { name: "New Years Eve (Entry 8-9pm)", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "Dougal’s Pub", lat: 55.9526891, lng: -3.1143658 },
+      { name: "New Years Eve (Entry 8-9pm)", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "Arthur’s Pub", lat: 55.959808, lng: -3.17176 }
+    ).length,
+    2
+  );
+});
+
+test("negative: two different Hogmanay parties at different venues stay separate", () => {
+  assert.equal(
+    pair(
+      { name: "Glitterati | The Ultimate Hogmanay Party in Edinburgh 2026", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "Brewhemia", lat: 55.9509916, lng: -3.18869 },
+      { name: "Hogmanay Party at The Liquid Room", starts_at: "2026-12-31T21:00:00+00:00", venue_name: "Liquid Room", lat: 55.9485551, lng: -3.1937613 }
+    ).length,
+    2
+  );
+});
+
+test("negative: same recurring event on different days stays separate", () => {
+  assert.equal(
+    pair(
+      { name: "Santa's Magical Forest of Dreams", starts_at: "2026-12-17T12:00:00+00:00", venue_name: "Murrayfield Ice Arena" },
+      { name: "Santa's Magical Forest of Dreams", starts_at: "2026-12-18T12:00:00+00:00", venue_name: "Murrayfield Ice Arena" }
+    ).length,
+    2
+  );
+});
+
+test("negative: generic shared words, age bands, dinner vs party and other cities don't merge", () => {
+  // Only "NYE Party" filler in common.
+  assert.equal(
+    pair(
+      { name: "NYE PARTY", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "La Belle Angèle" },
+      { name: "Samedia Hogmanay Tropical Soundclash - NYE Party!", starts_at: "2026-12-31T23:00:00+00:00", venue_name: "La Belle Angele" }
+    ).length,
+    2
+  );
+  assert.equal(
+    pair(
+      { name: "‘It’s in the bag!’ Christmas Adventure (age 3-6)", starts_at: "2026-12-23T00:00:00+00:00", venue_name: "Gibson Craig Hall" },
+      { name: "‘It’s in the bag!’ Christmas Spectacular (age 0-2)", starts_at: "2026-12-23T00:00:00+00:00", venue_name: "Gibson Craig Hall" }
+    ).length,
+    2
+  );
+  assert.equal(
+    pair(
+      { name: "Hogmanay at The George IV", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "George IV Bar" },
+      { name: "Hogmanay Dinner at George IV", starts_at: "2026-12-31T00:00:00+00:00", venue_name: "George IV Bar" }
+    ).length,
+    2
+  );
+  // Same-name bingo night in another city, geocoded onto the Edinburgh venue.
+  assert.equal(
+    pair(
+      { name: "Old Skool Bingo Thurs 31st Dec New Years Eve Edinburgh", starts_at: "2026-12-31T20:00:00+00:00", venue_name: "Coco Boho", lat: 55.9526163, lng: -3.2039293 },
+      { name: "Old Skool Bingo Thurs 31st NYE Liverpool", starts_at: "2026-12-31T20:00:00+00:00", venue_name: "Deluca's", lat: 55.9526163, lng: -3.2039293 }
+    ).length,
+    2
+  );
+});
+
+test("negative: two timed shows 6h apart at one venue stay separate; date-only never beats a timed row", () => {
+  assert.equal(
+    pair(
+      { name: "Christmas Party", starts_at: "2026-12-19T12:00:00+00:00" },
+      { name: "Christmas Party", starts_at: "2026-12-19T19:30:00+00:00" }
+    ).length,
+    2
+  );
+});

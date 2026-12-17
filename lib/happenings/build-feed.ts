@@ -119,7 +119,7 @@ import { occurrenceIsPastLocalHours } from "@/lib/happenings/local-hours";
 import { categoryStyle } from "@/lib/happenings/category-style";
 import { dealFacets, isGenuineDeal } from "@/lib/happenings/groups";
 import { dealLeadScore } from "@/lib/happenings/deal-score";
-import { rankFreeAnyTime } from "@/lib/happenings/free-any-time-rank";
+import { isLowIntentFree, rankFreeAnyTime } from "@/lib/happenings/free-any-time-rank";
 import { groupHappeningsIntoSeries, seriesLookup, type HappeningSeriesGroup } from "@/lib/happenings/series";
 import {
   dedupeHappenings,
@@ -509,6 +509,7 @@ async function buildFreeAnyTime(
       if (seenSeries.has(group.key)) continue;
       seenSeries.add(group.key);
       const lead = seriesLeads.get(group.key) ?? h;
+      if (isLowIntentFree({ name: group.title, description: oneLinerSummary(lead.summary) })) continue;
       const imageUrl = lead.image_url || (lead.place_id ? placesById.get(lead.place_id)?.image_url : null) || null;
       happeningItems.push({
         kind: "happening",
@@ -524,6 +525,7 @@ async function buildFreeAnyTime(
       });
       continue;
     }
+    if (isLowIntentFree({ name: h.title, description: oneLinerSummary(h.summary) })) continue;
     const imageUrl = h.image_url || (h.place_id ? placesById.get(h.place_id)?.image_url : null) || null;
     happeningItems.push({
       kind: "happening",
@@ -545,7 +547,16 @@ async function buildFreeAnyTime(
   try {
     const places = await listPlacesByCity(db, CITY.name);
     placeItems = places
-      .filter((p) => p.price_level === 0 && !DATED_PLACE_CATEGORIES.has((p.category ?? "").toLowerCase()))
+      .filter(
+        (p) =>
+          p.price_level === 0 &&
+          !DATED_PLACE_CATEGORIES.has((p.category ?? "").toLowerCase()) &&
+          !isLowIntentFree({
+            name: p.name,
+            description: oneLinerSummary(p.detail_line) ?? p.category,
+            placeCategory: p.category,
+          })
+      )
       .sort((a, b) => {
         const photoCmp = Number(!!b.image_url) - Number(!!a.image_url);
         if (photoCmp !== 0) return photoCmp;

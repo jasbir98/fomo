@@ -48,22 +48,43 @@ function foldForCompare(s) {
     .trim();
 }
 
-/** True if `raw` is empty, a known placeholder, has too few letters, or just repeats `name`. */
+/** "An event at The Jazz Bar", "A comedy show at The Stand". Mirrors FILLER_OPENER in description.ts. */
+const FILLER_OPENER = /^an? (?:[\w&]+ ){0,3}?(?:event|show|gig|night)s? at\b/i;
+/** "Live music at <venue>" openers. Mirrors LIVE_MUSIC_OPENER in description.ts. */
+const LIVE_MUSIC_OPENER = /^live music at\b/i;
+/** Ticket/date/price-only sentences. Mirrors BOILERPLATE_SENTENCE in description.ts. */
+const BOILERPLATE_SENTENCE =
+  /^(?:tickets?\b|doors\b|from £|£\s?[\d.]|via \w|(?:on |at )?(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.? \d|\d{1,2}(?::\d{2})?\s?(?:am|pm)\b)/i;
+
+/** Drops a leading filler sentence; "" when only filler and boilerplate is left. Mirrors stripFiller in description.ts. */
+function stripFiller(text) {
+  // Abbreviations ("St. Cuthbert", "Dr. X") are not sentence ends.
+  const sentences = text.split(/(?<!\b(?:St|Dr|Mr|Mrs|Ms|Prof|Rd|Ave|vs|No|Ltd|Co|Inc)\.)(?<=[.!?])\s+/);
+  if (!(FILLER_OPENER.test(sentences[0]) || LIVE_MUSIC_OPENER.test(sentences[0]))) return text;
+  const rest = sentences.slice(1);
+  if (rest.every((s) => BOILERPLATE_SENTENCE.test(s.trim()))) return "";
+  return rest.join(" ").trim();
+}
+
+/** True if `raw` is empty, a known placeholder, filler only, has too few letters, or just repeats `name`. */
 export function isJunkDescription(raw, name) {
   if (typeof raw !== "string") return true;
   const trimmed = raw.trim();
   if (!trimmed) return true;
 
-  const lowered = trimmed.toLowerCase().replace(/[\s.!:\-–—]+$/g, "").replace(/\s+/g, " ");
+  const body = stripFiller(trimmed).trim();
+  if (!body) return true;
+
+  const lowered = body.toLowerCase().replace(/[\s.!:\-–—]+$/g, "").replace(/\s+/g, " ");
   if (JUNK_EXACT.has(lowered)) return true;
   if (JUNK_PATTERNS.some((re) => re.test(lowered))) return true;
 
-  const letters = (trimmed.match(/\p{L}/gu) ?? []).length;
+  const letters = (body.match(/\p{L}/gu) ?? []).length;
   if (letters < MIN_DESCRIPTION_LETTERS) return true;
 
   if (name) {
     const n = foldForCompare(name);
-    if (n && foldForCompare(trimmed) === n) return true;
+    if (n && foldForCompare(body) === n) return true;
   }
   return false;
 }

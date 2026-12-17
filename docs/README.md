@@ -7,10 +7,44 @@ Run `/plans` in Claude Code for a summary of this page.
 
 Things waiting on you, newest first. Tick them off here, or ask Claude to update this list.
 
+**Last try: clean UI, inventory, seasons (17 Dec)** ([plan](plans/2026-12-17-clean-ui-inventory-seasons.md))
+Live audit, 17 Dec: 78% of events have no price, 27% of cards show "An event at <venue>", 54% are category "other", about 270 festive rows exist but there's no festive UI, and `/free` lists cemeteries, libraries and street names.
+- [ ] Approve the plan and the 31 Jan kill criteria (200 or more subscribers, 30% or more engaged, 3% or more season-page conversion).
+- [x] Phase 0 code built 17 Dec on `phase0-inventory-seasons` (filler lines, `/free` cleanup, read-time categories, duplicate merge, `lib/season/`). Not committed yet.
+- [ ] Say yes to correcting live festive rows: Torchlight shows £8.50 (official from £22); Street Party shows £108.99 (official from £33 + 50p); Stockbridge Carols by Candlelight is ticketed (£10); add Big Wheel from £12, Star Flyer £15.50, Night Afore £42, First Footin' (free, 1 Jan). No George Street rink this year. See the [verification](plans/2026-12-17-festive-verification.md).
+- [ ] Recheck First Footin' 2027 line-up (official page still says 2026) and the Loony Dook (not in the official programme).
+- [ ] Create the WhatsApp Channel and send its link (Claude can't create accounts).
+- [ ] Export Search Console queries at positions 5–15.
+- [ ] Phase 1 coding cap: done by Sat 19 Dec.
+
+**Backlog check (11 Nov)**
+Every "merge PR" to-do was checked against GitHub: all 68 PRs are merged and none are open, so those are now ticked below. What the check turned up:
+- [ ] `crawlable-card-links` (3 commits, 15 Oct) may never have reached `main`: its [PR #39](https://github.com/jasbir98/fomo/pull/39) merged into `claude/reverent-swartz-791b0a`, not `main`. Check whether feed cards are real links on production; if not, re-open it against `main`.
+- [ ] `festive-calendar` has one commit and no PR. The posts are due before 14 Nov and 15 Nov.
+- [x] Daily deal review failed 11 and 12 Nov (20 deals went 30 days unverified at once, over the cap of 15). Cleared 12 Nov with `supabase/one-off-dormant-2026-11-12.sql`. Still open: why the daily recheck never re-verified those Resident Rewards, Dine Edinburgh and Re-Union rows; check 13 Nov's run goes green.
+- [ ] Dated checks that have passed and aren't recorded: PostHog `near_me_*` (3 Nov), weekend-plan events (22 Oct), cookieless visitor spread (15 Oct), React #418 (30 Oct), the 22 Oct cron run, the family rows in the 26 Oct weekly run, and the pre-launch SMTP and auth items (15 Oct). Do them or strike them.
+- [ ] Auto-publish has been on since 2 Nov, but the "before turning on auto-publish" checks under Daily best deals aren't recorded as done.
+- [ ] `cineworld-family-films` and `picturehouse-kids-club` are still `shadow` in `scraper/deal_sources/registry.py`. The "Probe event and deal sources" workflow has never been run. No Festivals API keys exist yet.
+
+**Festive advent campaign (13 Nov)** ([plan](plans/2026-11-13-festive-advent-campaign.md))
+One post that lasts to New Year with £50 of ads: an Edinburgh advent calendar, 12 doors, each free or under £15. It replaces the unposted 6 Nov calendar post.
+- [x] Plan approved 13 Nov: £30 now, £20 for Hogmanay; founder TikTok version is organic only.
+- [ ] Film a few clips at the market (Big Wheel, Starflyer, stalls, Castle lit up) and send them before Thu 19 Nov.
+- [x] 12 doors verified and Fomo fixed (13 Nov): 13 rows corrected, 2 added (EH 20% off Edinburgh's Christmas, Pinocchio panto), Mary King's Close £5 off and a duplicate Britannia row made dormant. Script: `scripts/out/ig-advent/apply-fomo-fixes.mjs`.
+- [ ] Door 12 is still open: Tony Macaroni £6.95 needs a city-centre branch confirmed (its site blocks automated checks), or the door points to askfomo.com.
+- [ ] Approve the slide preview, post Thu 19 Nov, promote 20–26 Nov. Second flight 27–30 Dec.
+- [ ] Tue 24 Nov: re-check Black Friday offers; post only if three or more are real.
+
+**Festive calendar (6 Nov)** ([plan](plans/2026-11-06-festive-calendar.md), branch `festive-calendar`)
+Every verified festive moment from now to 1 Jan goes into Fomo as a `happenings` row tagged `festive`, and becomes a "where everyone in Edinburgh will be, date by date" post.
+- [ ] Load the verified batch (`festive-2026-11-06`) and promote it.
+- [ ] Approve the slide preview, then post before 14 Nov (market opening) and 15 Nov (Diwali).
+- [ ] Second tier waits for organiser pages: Steiner School market, WHALE Arts fayre, Summerhall Winter Market, Dean Church carols, St Mary's Come & Sing, Cramond Kirk fair, neighbourhood tree switch-ons.
+
 **Daily best deals (2 Nov)** ([plan](plans/2026-11-02-daily-best-deals.md), branch `daily-best-deals`)
 Nothing has gone live since 12 Oct. Weekly runs on 19 and 26 Oct found deals, but they need manual SQL approval, and 502 rows are waiting. The quality check rejects cheap pints (£4 cask pints at Nobles, £5 IPA with any burger at Lioness of Leith) and keeps film studio hire, because it looks for discount wording rather than value. The plan: score every deal 0 to 100 by its value, auto-publish strong ones (at most 10 a day), send unsure ones to a one-tap daily digest, drop weak ones with a saved reason, run daily, read venues' own websites, then add newsletters, then Instagram.
 - [x] Run the SQL for the new columns and the runs table (Phases 1 and 5). Run 2 Nov.
-- [ ] Add the secrets: `REVIEW_SIGNING_SECRET`, and `NEXT_PUBLIC_MAPBOX_TOKEN` so new deals get map pins (already a to-do).
+- [x] Add the secrets: `REVIEW_SIGNING_SECRET`, and `NEXT_PUBLIC_MAPBOX_TOKEN` so new deals get map pins. Both are in GitHub's Production environment (checked 11 Nov).
 - [ ] Top up DeepSeek if the balance is low. It ran out on 12 Oct.
 - [ ] Create the newsletter inbox and subscribe it (`docs/plan-data-collection.md` §9b). About 30 minutes. Claude can't create accounts for you.
 - [ ] Set up the Meta app (§9a), for the Instagram test.
@@ -28,7 +62,7 @@ Nothing has gone live since 12 Oct. Weekly runs on 19 and 26 Oct found deals, bu
 
 **Home deals rotate daily (28 Oct)** (branch `home-fresh-deals`)
 Home's "Today's deals" showed the same ~10 deals every day: today's weekly deals and dated deals filled every slot, so the 93 standing deals never appeared. Now it leads with up to 4 deals that are news today (a one-or-two-day weekly offer, a deal on its last two days, a deal added in the last 3 days, tagged "New"). The rest rotates daily through every good deal (steal score 15+, which keeps chains and 10%-off filler out), so the days don't repeat and each deal comes round about once a week. Live data, 14 days: 52 different cards, up from about 12.
-- [ ] Open a PR and merge.
+- [x] Merged as [PR #61](https://github.com/jasbir98/fomo/pull/61) (28 Oct).
 - [ ] No deals have been added since 12 Oct (179 live). Rotation fixes repetition, not supply; "New" only shows once sources run again.
 - [ ] Six "Tattoo Hospitality 2027" packages (Piper, Castle, Gatehouse, Scotland, Cannonball, Drummer) are live as deals. They're hospitality packages, not cheap deals. Consider retiring them.
 
@@ -65,30 +99,31 @@ Kid-friendly tagging (`family_fit`), a `family` deal eligibility, "With kids" fi
 
 **Place photos (20 Oct)**
 440 of 517 Edinburgh places had no photo, so Explore showed grey tiles. Places now fall back to a category photo (café → food, bookshop → shopping, park → outdoors), and 38 got their own website's share image (`scripts/place-og-images.mjs`, reviewed by a Haiku subagent, applied 20 Oct). Undo the 38 with `delete from place_photos where provider = 'og-image'`.
-- [ ] Merge [PR #42](https://github.com/jasbir98/fomo/pull/42).
+- [x] Merged 20 Oct: [PR #42](https://github.com/jasbir98/fomo/pull/42).
 - [ ] About 400 places still use a category photo: their sites have no share image, block bots, or only have a logo. Wikimedia (`scraper/photos_wikimedia.py`) could cover the landmarks among them.
 
 **Chat picks on the map, solid pins, pub quiz (19 Oct, Kylle's feedback)**
 Ask Fomo's map showed "Fomo's picks · 1" for a reply with four cards: 239 of 353 live deals had no coordinates. 151 now have them (`scripts/geocode-happenings.mjs --apply`, run 19 Oct). Some dimmed pins looked solid: several deals at one venue stacked their transparency, and free deals came back twice. Pub quizzes now have their own chip on What's On.
-- [ ] Merge [PR #41](https://github.com/jasbir98/fomo/pull/41).
-- [ ] Add a `NEXT_PUBLIC_MAPBOX_TOKEN` repo secret on GitHub, so `promote-happenings.mjs` geocodes new deals as they're promoted. Without it they arrive with no map location again.
+- [x] Merged 20 Oct: [PR #41](https://github.com/jasbir98/fomo/pull/41).
+- [x] (In the Production environment, checked 11 Nov.) Add a `NEXT_PUBLIC_MAPBOX_TOKEN` repo secret on GitHub, so `promote-happenings.mjs` geocodes new deals as they're promoted. Without it they arrive with no map location again.
 - [ ] 67 live deals still have no location: Mapbox couldn't match them with confidence (e.g. Blackfriars Arts Centre, The Court, McGonagall's, Height Club). Run `node --env-file=.env.local scripts/geocode-happenings.mjs` to list them; adding an address with a postcode to a row lets the script place it.
 
 **Weekly email on time (15 Oct)**
 GitHub Actions ran the Thursday email 4–7 hours late. A Vercel cron now starts it instead (Thu 15:00–15:59 UTC, so 4–5pm in summer, 3–4pm in winter). Details in [content-loop.md](content-loop.md).
 - [ ] Make a fine-grained GitHub token: GitHub → Settings → Developer settings → Fine-grained tokens. Repository access: only `jasbir98/fomo`. Permissions: **Actions: Read and write**. Pick an expiry and note it.
 - [ ] In Vercel → Settings → Environment Variables, *Production* only, add `GITHUB_DISPATCH_TOKEN` (the token) and `CRON_SECRET` (any random string of 16+ characters, e.g. from `openssl rand -hex 32`). Then redeploy so the cron and the variables take effect.
-- [ ] Merge the weekly-email cron PR. Check Vercel → Settings → Cron Jobs lists `/api/cron/weekly-email`. "Run" there sends the real email, so only press it on a Thursday you want a send.
+- [x] Weekly-email cron PR merged as [#36](https://github.com/jasbir98/fomo/pull/36) (15 Oct).
+- [ ] Check Vercel → Settings → Cron Jobs lists `/api/cron/weekly-email`. "Run" there sends the real email, so only press it on a Thursday you want a send.
 - [ ] Next Thursday (22 Oct), check Vercel's cron log and the Actions run both happened before 5pm.
 
 **Stale dates on long-running events (15 Oct)**
 - [x] Merge [PR #38](https://github.com/jasbir98/fomo/pull/38). Imported events listed as one long run (a weekly quiz "1 Sep – 30 Dec") showed their first date, e.g. "Tue 1 Sep", in Today. They now read "On now".
-- [ ] Merge [PR #40](https://github.com/jasbir98/fomo/pull/40). Some of those runs are really one night a week: "Victoria Bar's Wednesday Quiz Night" sat in Today every day, Thursday included, and so did "Easy Sundays". A run whose title names one weekday now only shows on that weekday, reads its next date ("Wed 21 Oct") on other days, and merges with the matching curated card at the same venue.
+- [x] Merged 15 Oct: [PR #40](https://github.com/jasbir98/fomo/pull/40). Some of those runs are really one night a week: "Victoria Bar's Wednesday Quiz Night" sat in Today every day, Thursday included, and so did "Easy Sundays". A run whose title names one weekday now only shows on that weekday, reads its next date ("Wed 21 Oct") on other days, and merges with the matching curated card at the same venue.
 - Known, not fixed: a weekly run whose title doesn't name its day (or names two) still shows in Today every day.
 
 **Shareable weekend plan (15 Oct)**
 - [x] Run `supabase/add_plans.sql` in the Supabase SQL editor (done 15 Oct).
-- [ ] Merge [PR #34](https://github.com/jasbir98/fomo/pull/34).
+- [x] Merged 15 Oct: [PR #34](https://github.com/jasbir98/fomo/pull/34).
 - [ ] After it deploys, make a plan on askfomo.com/weekend and paste the link into a WhatsApp chat on your phone. The preview should be the receipt image. If WhatsApp shows no picture, tell Claude the link.
 - [ ] After a week, check PostHog: `weekend_plan_created`, `weekend_plan_shared` (by `method`) and `plan_make_own_clicked`. The last one is the loop working: a friend who got a link making their own.
 
@@ -96,7 +131,7 @@ GitHub Actions ran the Thursday email 4–7 hours late. A Vercel cron now starts
 - [x] In PostHog, turn on Project settings → Web analytics → **Cookieless server hash mode**. Do this *before* merging the `analytics-cookieless` PR.
 - [x] Create a PostHog personal API key (scopes `insight:write`, `dashboard:write`, `query:read`, `annotation:write`, `project:write`) and add it to `.env.local` as `POSTHOG_PERSONAL_API_KEY`. Then ask Claude to run `scripts/posthog-dashboards.mjs --dump` and fix dashboard 980079.
 - [x] Merge the `analytics-cookieless` PR, then run `scripts/posthog-dashboards.mjs --since <deploy date>`.
-- [ ] A day after deploy, check cookieless visitors are spread over many daily IDs, not one. One giant "person" means `proxy.ts` is sending Vercel's IP instead of the visitor's.
+- [x] (Checked 13 Nov: hundreds of separate cookieless person IDs, none above a few events, so IPs are being read correctly.) A day after deploy, check cookieless visitors are spread over many daily IDs, not one. One giant "person" means `proxy.ts` is sending Vercel's IP instead of the visitor's.
 - [ ] After 2–3 days, compare PostHog's "Daily visitors" with Vercel Analytics visitors. They should be close.
 
 **Readable PostHog exceptions (21 Oct)**
@@ -106,12 +141,12 @@ GitHub Actions ran the Thursday email 4–7 hours late. A Vercel cron now starts
 - [ ] `/event/[id]` (EventDetail) and `PlaceDetail` still read the clock while rendering; move them to `useNow()` if #418 shows up on those pages.
 
 **What sits behind sign-in (13 Oct)**
-- [ ] Merge [PR #27](https://github.com/jasbir98/fomo/pull/27). It edits `supabase/add_finds.sql` so only signed-in visitors can read the hand-picks. If you run that SQL before merging, re-run the policy part after.
+- [x] Merged 13 Oct: [PR #27](https://github.com/jasbir98/fomo/pull/27). It edits `supabase/add_finds.sql` so only signed-in visitors can read the hand-picks. If you run that SQL before merging, re-run the policy part after.
 - [ ] After it deploys, sign in and check For you shows every pick and the "You qualify" badges are back. Signed out, For you shows 2 picks and a sign-in card.
 
 **For you tab: hand-picked steals and recommendations (12 Oct)**
 - [ ] Run `supabase/add_finds.sql` in the Supabase SQL editor. Until you do, "Picked for you" stays empty, and the recommendations still work.
-- [ ] Merge the `fomo-finds` PR.
+- [x] `fomo-finds` merged as [PR #24](https://github.com/jasbir98/fomo/pull/24) (12 Oct).
 - [ ] Every Friday:
   1. Run `npx tsx --env-file=.env.local scripts/finds.ts suggest`. It is off-peak only for DeepSeek; add `--no-ai` to skip it.
   2. Run `scripts/finds.ts approve 1,3,4`. You can change a line first with `edit <n> --why "…" --level 4`.
@@ -120,11 +155,12 @@ GitHub Actions ran the Thursday email 4–7 hours late. A Vercel cron now starts
 
 **Weekly research: credit and this week's batch (12 Oct)**
 - [ ] Top up DeepSeek at platform.deepseek.com before next Monday's run. The balance ran out mid-run on 12 Oct.
-- [ ] Merge [PR #21](https://github.com/jasbir98/fomo/pull/21). With it, a run that runs out of credit goes red instead of green, and a failed staging upload no longer loses deal pages.
+- [x] Merged 12 Oct: [PR #21](https://github.com/jasbir98/fomo/pull/21). With it, a run that runs out of credit goes red instead of green, and a failed staging upload no longer loses deal pages.
 - [ ] Review batch `edi-weekly-2026-10-12` in `happenings_staging`: 229 rows, 129 verified and 100 waiting for review, none approved. 198 of them were recovered by hand from the failed run's artifact, so there's no weekly report for those. Each row's `validation_errors` gives its review reasons.
 
 **Search Console: noindex, redirects, organizer url (12 Oct)**
-- [ ] Merge the `seo-indexing-fixes` PR. Then in Search Console, resubmit `sitemap.xml` and click "Validate fix" on "Excluded by 'noindex' tag" and on the Events "Missing field url (in organizer)" issue.
+- [x] `seo-indexing-fixes` merged as [PR #18](https://github.com/jasbir98/fomo/pull/18) (12 Oct).
+- [ ] In Search Console, resubmit `sitemap.xml` and click "Validate fix" on "Excluded by 'noindex' tag" and on the Events "Missing field url (in organizer)" issue.
 - "Excluded by 'noindex'" will never reach zero: an event that ends is noindexed on purpose. The bug was the sitemap still listing 107 of them.
 - "Page with redirect" is expected for http://, www. and `/map`. Nothing to fix there.
 - Organizer url is still missing for events and deals not linked to a venue (`place_id` empty). Linking more of them to places fixes those.
@@ -135,15 +171,15 @@ GitHub Actions ran the Thursday email 4–7 hours late. A Vercel cron now starts
 - Left alone on purpose: `offers` without a known price, `endDate` the source doesn't give, and `validFrom` for events (no on-sale date stored).
 
 **Event overrides and Fomo Finds (9 Oct)**
-- [ ] Merge [PR #14](https://github.com/jasbir98/fomo/pull/14) before the 06:17 UTC import, or tonight's thrift, Oktoberfest and duplicate fixes are undone by it.
+- [x] Merged 9 Oct: [PR #14](https://github.com/jasbir98/fomo/pull/14) before the 06:17 UTC import, or tonight's thrift, Oktoberfest and duplicate fixes are undone by it.
 - [ ] Eventbrite has fetched nothing on its last two runs ("skipped, blocked or empty"). Decide whether to fix it or set it to shadow.
 - [ ] `merge-events.ts` misses curated-vs-imported pairs whose titles differ ("TAGS Fest: Tabletop & Graphic Storytelling Festival" vs "TAGS Festival"). For now they're hidden in `scripts/sources/core/overrides.mjs`; a looser same-day, same-venue rule would catch them.
 
 **More events and deals (8 Oct)**
 - [ ] Run `supabase/add_event_lifecycle.sql`, then `supabase/add_deal_source_columns.sql`, in the Supabase SQL editor. Do this before merging. The code falls back safely until they have run.
-- [ ] Merge the `event-coverage` PR.
+- [x] `event-coverage` merged as [PR #12](https://github.com/jasbir98/fomo/pull/12) (8 Oct).
 - [ ] Register at api.edinburghfestivalcity.com as an app developer (licence type C, which needs their approval). Then add `FESTIVALS_API_KEY` and `FESTIVALS_API_SECRET` as GitHub secrets (the daily workflow reads them from the Production environment). Storytelling Festival runs 21 to 31 Oct; Hogmanay 29 Dec to 1 Jan. Then flip `edfestivals` to live after a spot-check.
-- [ ] Check `DEEPSEEK_API_KEY` and `GOOGLE_PLACES_API_KEY` exist as repository or Production secrets. The daily workflow now reads them.
+- [x] (Both present, checked 11 Nov.) Check `DEEPSEEK_API_KEY` and `GOOGLE_PLACES_API_KEY` exist as repository or Production secrets. The daily workflow now reads them.
 - [ ] Run the "Probe event and deal sources" workflow once from the Actions tab, and read its summary.
 - [ ] Ask Young Scot for permission to list their discounts (their terms forbid scraping).
 - [ ] Ask 5pm for a feed or partnership.
@@ -151,23 +187,23 @@ GitHub Actions ran the Thursday email 4–7 hours late. A Vercel cron now starts
 - [ ] Review the first weekly report's deal-source rows, and approve with its SQL.
 
 **Chat limits and earning money (8 Oct)**
-- [ ] Merge the chat-limits PR: signed in 30 questions/day (was 150) and 3 Google Maps lookups/day (was 10); site-wide cap 5,000/day (was 1,500). A question costs about $0.0007 on DeepSeek; a Google lookup $0.035.
+- [x] Chat-limits merged as [PR #10](https://github.com/jasbir98/fomo/pull/10) (8 Oct): signed in 30 questions/day (was 150) and 3 Google Maps lookups/day (was 10); site-wide cap 5,000/day (was 1,500). A question costs about $0.0007 on DeepSeek; a Google lookup $0.035.
 - [ ] Decide how Fomo earns money. Suggested order: venue partnerships (featured or Fomo-only deals), booking commissions (Viator, GetYourGuide, Skiddle, Ticketmaster via Awin), sponsored emails and posts, then Fomo+ (£2.99/month) once people come back weekly.
 
 **SEO: "askfomo" search and the stale Google snippet (7 Oct)**
-- [ ] Merge [PR #8](https://github.com/jasbir98/fomo/pull/8) (title and description, server-rendered pages, robots and sitemap).
+- [x] Merged 7 Oct: [PR #8](https://github.com/jasbir98/fomo/pull/8) (title and description, server-rendered pages, robots and sitemap).
 - [ ] Vercel production: `NEXT_PUBLIC_SITE_URL=https://askfomo.com`. Both the sitemap and canonical URLs read it.
 - [ ] Google Search Console: add askfomo.com as a Domain property (DNS TXT record), submit `https://askfomo.com/sitemap.xml`, then URL-inspect `/` and request indexing. Do the same for `/weekend`, `/deals` and `/free`.
 - [ ] Make one of www / apex redirect to the other permanently. Today www sends a 307 (temporary) to the apex.
 - [ ] Put askfomo.com in the Instagram bio. The profile URL is now `sameAs` in `app/layout.tsx`.
 
 **Data enrichment (7 Oct)**
-- [ ] Merge [PR #7](https://github.com/jasbir98/fomo/pull/7): Ask Fomo uses the new venue facts and deal prices; place and deal pages show them.
-- [ ] Add a `GOOGLE_PLACES_API_KEY` repository secret so the monthly refresh runs. Google only allows its data to be stored for 30 days.
+- [x] Merged 7 Oct: [PR #7](https://github.com/jasbir98/fomo/pull/7): Ask Fomo uses the new venue facts and deal prices; place and deal pages show them.
+- [x] (Present, checked 11 Nov.) Add a `GOOGLE_PLACES_API_KEY` repository secret so the monthly refresh runs. Google only allows its data to be stored for 30 days.
 - [ ] Later: add the page-extraction step to the weekly DeepSeek pipeline.
 
 **Mobile fixes (7 Oct)**
-- [ ] Merge [PR #6](https://github.com/jasbir98/fomo/pull/6): Google place suggestions on the tip form's "Where?". Then send one test tip, picking a place from the list.
+- [ ] Merged 7 Oct, test tip still to send: [PR #6](https://github.com/jasbir98/fomo/pull/6): Google place suggestions on the tip form's "Where?". Then send one test tip, picking a place from the list.
 - [x] Merge [PR #5](https://github.com/jasbir98/fomo/pull/5): the personalise sheet's Budget row, the tip form's location field and optional link, and Ask Fomo's top pick card. Then send yourself one test tip with only a title, a "Where?" and an Instagram handle as the link.
 
 **Ask Fomo timing fix (7 Oct)**
@@ -219,6 +255,9 @@ Snapshots of the plans approved in Claude Code plan mode. Each one is a record o
 
 | Plan | Status |
 |---|---|
+| [2026-12-17 Clean UI, better inventory, seasonal calendar](plans/2026-12-17-clean-ui-inventory-seasons.md) | Drafted 17 Dec, awaiting approval. Last try before shutdown: inventory cleanup, Home reorder, one config-driven season strip and page (Christmas → Hogmanay → Skint January → Burns Night → spring), WhatsApp line, kill criteria for 31 Jan. |
+| [2026-11-13 Festive advent campaign](plans/2026-11-13-festive-advent-campaign.md) | Approved 13 Nov. Advent-calendar post plus £50 of ads in two flights (£30, then £20). |
+| [2026-11-06 Festive calendar: listings and "where everyone will be" post](plans/2026-11-06-festive-calendar.md) | Approved 6 Nov. About 28 verified festive happenings to load, then an IG/TikTok calendar post. |
 | [2026-11-02 Get the best Edinburgh deals every day](plans/2026-11-02-daily-best-deals.md) | Approved 2 Nov. Build is on branch `daily-best-deals`. Open to-dos listed at the top of this page. |
 | [2026-10-27 Persona fit and "Near you now"](plans/2026-10-27-persona-near-now.md) | Both parts shipped 27 Oct: niche-audience demotion in [PR #57](https://github.com/jasbir98/fomo/pull/57), "Near you now" on Home in [PR #58](https://github.com/jasbir98/fomo/pull/58). PostHog check due ~3 Nov. |
 | [2026-10-20 Families: "With kids" lens and family supply](plans/2026-10-20-families-lens.md) | Merged in [PR #45](https://github.com/jasbir98/fomo/pull/45); follow-ups in [PR #46](https://github.com/jasbir98/fomo/pull/46). SQL and backfill done 20 Oct; places approval and promotion listed above. |

@@ -398,9 +398,9 @@ export function EventDetail({ id, presentation = "page", initialEvent }: DetailP
               built only from fields we hold, styled slightly muted. */}
           {event.description ? (
             <p className="mb-4 text-body-md text-on-surface-variant">{event.description}</p>
-          ) : (
+          ) : buildEventFallbackDescription(event) ? (
             <p className="mb-4 text-body-md text-on-surface-variant/80">{buildEventFallbackDescription(event)}</p>
-          )}
+          ) : null}
           {/* Licence duty (api.edinburghfestivalcity.com/licence): festival-sourced
               listings must credit the API and say this is not an official festival app. */}
           {event.provider === "edfestivals" ? (
