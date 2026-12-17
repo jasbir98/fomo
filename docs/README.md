@@ -11,7 +11,9 @@ Things waiting on you, newest first. Tick them off here, or ask Claude to update
 Live audit, 17 Dec: 78% of events have no price, 27% of cards show "An event at <venue>", 54% are category "other", about 270 festive rows exist but there's no festive UI, and `/free` lists cemeteries, libraries and street names.
 - [ ] Approve the plan and the 31 Jan kill criteria (200 or more subscribers, 30% or more engaged, 3% or more season-page conversion).
 - [x] Phase 0 code built 17 Dec on `phase0-inventory-seasons` (filler lines, `/free` cleanup, read-time categories, duplicate merge, `lib/season/`). Not committed yet.
-- [ ] Say yes to correcting live festive rows: Torchlight shows £8.50 (official from £22); Street Party shows £108.99 (official from £33 + 50p); Stockbridge Carols by Candlelight is ticketed (£10); add Big Wheel from £12, Star Flyer £15.50, Night Afore £42, First Footin' (free, 1 Jan). No George Street rink this year. See the [verification](plans/2026-12-17-festive-verification.md).
+- [x] Festive rows fixed and added 17 Dec (`scripts/out/festive-2026-12-17/apply.mjs`): Night Afore from £42, Street Party from £33 + 50p, EH 20% row re-priced; added Big Wheel and Star Flyer (from £12 / £15.50), St Mary's Community Carols (free, 19 Dec), Old St Paul's Nine Lessons and Carols (20 Dec). Torchlight £8.50 and Stockbridge carols £10 were already right.
+- [ ] Not added, sources disagree: First Footin' 1 Jan (free vs one ticketed event), Loony Dook (running, price unclear), Polar Ice Bar and skating prices, Botanics 2026 prices.
+- [x] Daily deals Action now researches seasonal topics every day (up to 3: two for the current moment, one for the next), from Christmas through Easter.
 - [ ] Recheck First Footin' 2027 line-up (official page still says 2026) and the Loony Dook (not in the official programme).
 - [ ] Create the WhatsApp Channel and send its link (Claude can't create accounts).
 - [ ] Export Search Console queries at positions 5–15.

@@ -20,7 +20,6 @@ import { leadWithPhotos } from "@/lib/happenings/hero";
 import { topPicks } from "@/lib/personalise/top-picks";
 import { KIDS_RAIL_MIN, kidsRailCards } from "@/lib/happenings/kids-rail";
 import { weekendDates } from "@/lib/happenings/format";
-import { AmbientWeather } from "@/components/weather/AmbientWeather";
 import { usePrefs } from "@/lib/personalise/usePrefs";
 import { AudienceAsk, audienceLabels } from "@/components/personalise/AudienceAsk";
 import { openMakeFomoYours } from "@/lib/personalise/trigger";
@@ -36,11 +35,6 @@ import { useNow } from "@/lib/useNow";
 interface HomeWeather {
   condition: WeatherCondition;
   tempC: number | null;
-  // Carried through only for AmbientWeather's rain-intensity split — not
-  // shown anywhere as text, so unlike `condition`/`tempC` there's no chip
-  // copy relying on these.
-  precipitationProbabilityMax: number | null;
-  windSpeedMaxKmh: number | null;
 }
 
 // Staleness windows for lib/http/clientCache.ts's `useCachedJson` — chosen to
@@ -127,16 +121,12 @@ async function fetchWeather(cityName: string, signal?: AbortSignal): Promise<Hom
     day?: {
       condition: WeatherCondition;
       tempMaxC: number | null;
-      precipitationProbabilityMax: number | null;
-      windSpeedMaxKmh: number | null;
     } | null;
   };
   return json.day
     ? {
         condition: json.day.condition,
         tempC: json.day.tempMaxC,
-        precipitationProbabilityMax: json.day.precipitationProbabilityMax,
-        windSpeedMaxKmh: json.day.windSpeedMaxKmh,
       }
     : null;
 }
@@ -574,22 +564,6 @@ export function HomeClient({ initialFeed = null }: HomeClientProps) {
 
   return (
     <div className="relative flex flex-col gap-3 pb-6">
-      {/* Ambient weather decoration — behind the header/hero region only
-          (fixed height, not the whole page). `-z-10` (this `div` is now the
-          positioned ancestor, via `relative` above) — drawn OVER the hero and
-          deals strip (pointer-events-none, faint) because behind them it only
-          showed in the thin gaps between opaque cards; the sticky header's
-          own z-index still keeps it under the app bar.
-          `weather` (not `weatherResult.data`) is already the resolved-or-null
-          value handed to the header chip, so the two never disagree about
-          what's currently showing. */}
-      <AmbientWeather
-        condition={weather?.condition ?? null}
-        precipitationProbabilityMax={weather?.precipitationProbabilityMax}
-        windSpeedMaxKmh={weather?.windSpeedMaxKmh}
-        className="z-[5] h-[520px] lg:h-[360px]"
-      />
-
       <AppHeader
         weather={weather}
         leading={
