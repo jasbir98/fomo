@@ -7,6 +7,12 @@ Run `/plans` in Claude Code for a summary of this page.
 
 Things waiting on you, newest first. Tick them off here, or ask Claude to update this list.
 
+**Deals page (17 Dec)** ([plan](plans/2026-12-17-deals-page-redesign.md))
+PostHog, 60 days: 28 of 872 visitors reached /deals, 6 used the hidden filter, 8 opened a deal, 0 clicked out.
+- [ ] Approve the plan.
+- [ ] Build 28–30 Dec (chips, rows that say the deal, sections, Home links; search last).
+- [ ] 31 Jan: check deal opens 40% or more and click-outs 10% or more of /deals visitors.
+
 **Last try: clean UI, inventory, seasons (17 Dec)** ([plan](plans/2026-12-17-clean-ui-inventory-seasons.md))
 Live audit, 17 Dec: 78% of events have no price, 27% of cards show "An event at <venue>", 54% are category "other", about 270 festive rows exist but there's no festive UI, and `/free` lists cemeteries, libraries and street names.
 - [ ] Approve the plan and the 31 Jan kill criteria (200 or more subscribers, 30% or more engaged, 3% or more season-page conversion).
@@ -259,6 +265,7 @@ Snapshots of the plans approved in Claude Code plan mode. Each one is a record o
 
 | Plan | Status |
 |---|---|
+| [2026-12-17 Deals page: say the deal, show who it's for](plans/2026-12-17-deals-page-redesign.md) | Planned for 28–30 Dec, live by 2 Jan. PostHog, 60 days: 3% of visitors reach /deals, 21% of them use the hidden filter, 0 click out. Chips on the page, sections, rows that state the offer, links from Home. |
 | [2026-12-17 Clean UI, better inventory, seasonal calendar](plans/2026-12-17-clean-ui-inventory-seasons.md) | Drafted 17 Dec, awaiting approval. Last try before shutdown: inventory cleanup, Home reorder, one config-driven season strip and page (Christmas → Hogmanay → Skint January → Burns Night → spring), WhatsApp line, kill criteria for 31 Jan. |
 | [2026-11-13 Festive advent campaign](plans/2026-11-13-festive-advent-campaign.md) | Approved 13 Nov. Advent-calendar post plus £50 of ads in two flights (£30, then £20). |
 | [2026-11-06 Festive calendar: listings and "where everyone will be" post](plans/2026-11-06-festive-calendar.md) | Approved 6 Nov. About 28 verified festive happenings to load, then an IG/TikTok calendar post. |
