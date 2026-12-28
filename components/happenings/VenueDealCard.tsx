@@ -2,15 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Icon, NavCard, NavCardLink } from "@/components/ui";
+import { Icon, NavCard, NavCardLink, SaveButton } from "@/components/ui";
+import { interestForHappeningCategory } from "@/lib/personalise/interests";
 import { DealPhoto } from "@/components/happenings/DealPhoto";
-import { dealGroupSubtitle } from "@/lib/happenings/deal-label";
+import { dealOfferLine, dealWhenHowLine } from "@/lib/happenings/deal-label";
+import type { DealWhoGroup } from "@/lib/happenings/groups";
 import { savingBadgeLabel } from "@/lib/happenings/format";
 import { priceLabelForHappening, type PriceLabel } from "@/lib/happenings/price-label";
 import { PriceTag } from "@/components/happenings/PriceTag";
 import { useEffectiveWho } from "@/lib/personalise/useEffectiveWho";
 import type { DealCardData } from "@/lib/happenings/feed-types";
-import { track, priceBand } from "@/lib/analytics/track";
+import { track, priceBand, trackOutboundClicked } from "@/lib/analytics/track";
 import { FindBadge } from "@/components/finds/FindBadge";
 import { useFindKeys } from "@/lib/finds/useFinds";
 import { findKey } from "@/lib/finds/types";
@@ -23,12 +25,16 @@ export interface VenueDealCardProps {
   placeId: string | null;
   placeName: string;
   placeImageUrl: string | null;
-  /** Kept for caller compatibility; no longer rendered (the subtitle now carries the offer, not the area). */
+  /** Area shown after the venue name ("Bread Meats Bread · Old Town"). */
   district?: string | null;
   /** The subset of this venue's offers that currently match the active WHAT/WHO filters — the caller (app/(shell)/page.tsx) does the filtering so this component never needs to know about filter state, just what to render. */
   offers: DealCardData[];
   /** 0-based index within the /deals list — `card_opened`'s `position`. */
   position?: number;
+  /** The /deals section this row sits in ("on_today", "best_value" or a WHAT group) — `card_opened`'s `section`. */
+  section?: string;
+  /** The Who chip active on /deals. When set, "You qualify" follows it instead of the saved profile. */
+  activeWho?: DealWhoGroup | null;
 }
 
 /**
@@ -40,16 +46,22 @@ export interface VenueDealCardProps {
  * child ticket with each full-paying adult") that would blow out this card's
  * fixed-width pill exactly like FeedListCard's own doc comment warns against.
  */
-function bestSaving(offers: DealCardData[]): PriceLabel | null {
+function bestOffer(offers: DealCardData[]): DealCardData | null {
   if (offers.length === 0) return null;
   const withAmount = offers.filter((o) => o.happening.saving_amount != null);
-  const pick =
-    withAmount.length > 0
-      ? withAmount.reduce((best, o) =>
-          (o.happening.saving_amount ?? 0) > (best.happening.saving_amount ?? 0) ? o : best
-        )
-      : offers[0];
-  return priceLabelForHappening(pick.happening);
+  return withAmount.length > 0
+    ? withAmount.reduce((best, o) => ((o.happening.saving_amount ?? 0) > (best.happening.saving_amount ?? 0) ? o : best))
+    : offers[0];
+}
+
+function bestSaving(offers: DealCardData[]): PriceLabel | null {
+  const pick = bestOffer(offers);
+  return pick ? priceLabelForHappening(pick.happening) : null;
+}
+
+/** Where "Get deal" goes: the deal's own booking link, else its source page. */
+function outboundHref(h: DealCardData["happening"]): string | null {
+  return h.booking_url || h.source_url || null;
 }
 
 /** Photo order: any offer's own image, the linked place's photo, then the category default photo (DealPhoto appends it) — never a glyph tile. */
@@ -64,36 +76,45 @@ function VenueThumbnail({ placeImageUrl, offers }: { placeImageUrl: string | nul
 
 function VenueDealSummary({
   placeName,
+  district,
   offers,
   priceLabel,
+  activeWho,
 }: {
   placeName: string;
+  district?: string | null;
   offers: DealCardData[];
   priceLabel: PriceLabel | null;
+  activeWho?: DealWhoGroup | null;
 }) {
   const who = useEffectiveWho();
   // Any of this venue's offers hand-picked for "For you"? Show the pill under
   // the subtitle; the card itself still links to the whole venue.
   const findKeys = useFindKeys();
   const hasFind = offers.some((o) => findKeys.has(findKey("happening", o.happening.id)));
-  // Offer in plain words + count ("Up to 30% off · 2 deals"); the title above is the venue.
-  const best = dealGroupSubtitle(offers.map((o) => o.happening));
-  const count = `${offers.length} deal${offers.length === 1 ? "" : "s"}`;
-  const subtitle = best ? `${best} · ${count}` : count;
-  // "You qualify" (task brief §3) — true when ANY of this venue's offers
-  // matches the visitor's own eligibility set (lib/useSaved.ts's `who`,
-  // derived from lib/personalise/usePrefs.ts) — a group card headlines one
-  // offer but can hold several, so a qualifying offer buried in the
-  // collapsed count still earns the badge.
-  const qualifies = offers.some((o) => o.who != null && who.includes(o.who));
+  const best = bestOffer(offers);
+  // Line 2: the best deal in plain words (+ how many more there are). Line 3: when and how.
+  const offerLine = best ? dealOfferLine(best.happening) : null;
+  const whenHow = best ? dealWhenHowLine(best.happening) : null;
+  const count = offers.length > 1 ? `${offers.length} deals` : null;
+  const line2 = [offerLine, count].filter(Boolean).join(" · ");
+  const area = district?.trim() || null;
+  // "You qualify": the Who chip in use on /deals when there is one, else the
+  // visitor's own eligibility set (lib/useSaved.ts's `who`). A group card
+  // headlines one offer but can hold several, so any matching offer counts.
+  const qualifies = offers.some((o) => (activeWho ? o.who === activeWho || (activeWho === "families" && o.kidFriendly === true) : o.who != null && who.includes(o.who)));
 
   return (
     <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-      <div className="flex items-center justify-between gap-1">
-        <h5 className="line-clamp-2 text-label-lg font-bold leading-snug text-on-surface"><NavCardLink>{placeName}</NavCardLink></h5>
+      <div className="flex items-start justify-between gap-1">
+        <h5 className="line-clamp-2 text-label-lg font-bold leading-snug text-on-surface">
+          <NavCardLink>{placeName}</NavCardLink>
+          {area ? <span className="font-normal text-on-surface-variant"> · {area}</span> : null}
+        </h5>
         <PriceTag label={priceLabel} variant="compact" />
       </div>
-      <span className="line-clamp-1 text-body-sm text-on-surface-variant">{subtitle}</span>
+      {line2 ? <span className="line-clamp-2 text-body-sm font-medium text-on-surface">{line2}</span> : null}
+      {whenHow ? <span className="line-clamp-2 text-body-sm text-on-surface-variant">{whenHow}</span> : null}
       {hasFind ? <FindBadge className="mt-0.5" /> : null}
       {qualifies ? (
         <span className="inline-flex w-fit items-center gap-1 rounded-full bg-secondary-container/25 px-2 py-0.5 text-label-sm font-bold text-primary">
@@ -102,6 +123,26 @@ function VenueDealSummary({
         </span>
       ) : null}
     </div>
+  );
+}
+
+/** "Get deal": a direct outbound link, only for a one-deal row. Its own anchor, so NavCard's click-through skips it. */
+function GetDealButton({ offer }: { offer: DealCardData }) {
+  const h = offer.happening;
+  const href = outboundHref(h);
+  if (!href) return null;
+  const label = h.cta_label?.trim() && h.cta_label.trim().length <= 16 ? h.cta_label.trim() : "Get deal";
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() => trackOutboundClicked("happening", h.id, href, "get_deal")}
+      className="inline-flex w-fit shrink-0 items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 text-label-md font-semibold text-on-primary transition-opacity hover:opacity-90"
+    >
+      {label}
+      <Icon name="arrow_outward" size={14} />
+    </a>
   );
 }
 
@@ -134,30 +175,50 @@ function ExpandedOfferRow({ offer }: { offer: DealCardData }) {
  * `VenueDealCardProps`'s doc comment), there's nowhere to send the tap, so
  * the card expands in place instead, listing each offer with its own link.
  */
-export function VenueDealCard({ placeId, placeName, placeImageUrl, offers, position }: VenueDealCardProps) {
+export function VenueDealCard({ placeId, placeName, placeImageUrl, district, offers, position, section, activeWho }: VenueDealCardProps) {
   const [expanded, setExpanded] = useState(false);
   const priceLabel = bestSaving(offers);
+  const single = offers.length === 1 ? offers[0] : null;
+  // A deal with no venue (or a one-deal group) opens its own page when there's no place to open.
+  const href = placeId ? `/place/${placeId}` : single ? `/happening/${single.happening.id}` : null;
+  const card = (
+    <>
+      <VenueThumbnail placeImageUrl={placeImageUrl} offers={offers} />
+      <VenueDealSummary placeName={placeName} district={district} offers={offers} priceLabel={priceLabel} activeWho={activeWho} />
+    </>
+  );
 
-  if (placeId) {
+  if (href) {
     return (
       <NavCard
         linked
-        href={`/place/${placeId}`}
+        href={href}
         ariaLabel={placeName}
         onNavigate={() =>
           track("card_opened", {
-            kind: "place",
-            id: placeId,
-            source: "venue_group",
+            kind: placeId ? "place" : "happening",
+            id: placeId ?? single!.happening.id,
+            source: placeId ? "venue_group" : "deal_row",
             surface: "deals",
+            section,
             position,
             price_band: priceBand(offers.some((o) => o.happening.is_free)),
           })
         }
-        className="flex cursor-pointer items-center gap-3.5 rounded-2xl bg-surface-container-lowest p-3.5 shadow-level-1 transition-shadow hover:shadow-level-2"
+        className="flex cursor-pointer flex-col gap-2.5 rounded-2xl bg-surface-container-lowest p-3.5 shadow-level-1 transition-shadow hover:shadow-level-2"
       >
-        <VenueThumbnail placeImageUrl={placeImageUrl} offers={offers} />
-        <VenueDealSummary placeName={placeName} offers={offers} priceLabel={priceLabel} />
+        <div className="flex items-center gap-3.5">{card}</div>
+        {single ? (
+          <div className="flex items-center justify-end gap-1">
+            {/* Saving works signed out and nudges sign-up (PR #72), so a one-deal row keeps it. */}
+            <SaveButton
+              subjectType="happening"
+              subjectId={single.happening.id}
+              interestHint={interestForHappeningCategory(single.happening.category)}
+            />
+            <GetDealButton offer={single} />
+          </div>
+        ) : null}
       </NavCard>
     );
   }
@@ -170,8 +231,7 @@ export function VenueDealCard({ placeId, placeName, placeImageUrl, offers, posit
         onClick={() => setExpanded((v) => !v)}
         className="flex w-full cursor-pointer items-center gap-3.5 text-left"
       >
-        <VenueThumbnail placeImageUrl={placeImageUrl} offers={offers} />
-        <VenueDealSummary placeName={placeName} offers={offers} priceLabel={priceLabel} />
+        {card}
         <Icon name={expanded ? "expand_less" : "expand_more"} size={20} className="shrink-0 text-outline" />
       </button>
       {expanded ? (

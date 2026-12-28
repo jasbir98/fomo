@@ -69,3 +69,87 @@ test("venue-less deals: venue taken from 'at <venue>', subtitle never echoes the
   assert.equal(dealCardTitle(r), "Resident Day: Silver Sunday");
   assert.equal(dealSubtitle(r), "EH residents");
 });
+
+// --- /deals row copy -------------------------------------------------------
+import { dealOfferLine, dealWhenHowLine, weekdaysLabel, type DealOfferFields } from "@/lib/happenings/deal-label";
+
+function offer(over: Partial<DealOfferFields>): DealOfferFields {
+  return { ...deal({}), summary: null, price_text: null, ...over };
+}
+
+const NOW = new Date("2026-12-28T12:00:00Z");
+
+test("dealOfferLine: student 50% off names what it covers, without the venue or weekday", () => {
+  const h = offer({
+    title: "Bread Meats Bread Monday Madness 50% off",
+    venue_name: "Bread Meats Bread",
+    saving_label: "50% off",
+    summary: "50% off selected meals at Bread Meats Bread every Monday for students.",
+    eligibility: "student",
+  });
+  assert.equal(dealOfferLine(h), "50% off selected meals");
+});
+
+test("dealOfferLine: 2 for 1 keeps its 'on' object", () => {
+  const h = offer({
+    venue_name: "The Pear Tree",
+    saving_label: "2 for 1",
+    summary: "Students who flash their uni ID at The Pear Tree get 2 for 1 on all mains from Monday to Thursday.",
+  });
+  assert.equal(dealOfferLine(h), "2 for 1 on all mains");
+});
+
+test("dealOfferLine: voucher shows its own title and price, not the percentage", () => {
+  const h = offer({
+    title: "The Blackbird 3 small plates for two",
+    venue_name: "The Blackbird",
+    saving_label: "Save up to 55%",
+    price_text: "£19",
+  });
+  assert.equal(dealOfferLine(h), "3 small plates for two · £19");
+});
+
+test("dealOfferLine: only a saving_label; price already in the title isn't repeated; nothing -> null", () => {
+  assert.equal(dealOfferLine(offer({ venue_name: "Vue", saving_label: "20% off food and drink" })), "20% off food and drink");
+  assert.equal(
+    dealOfferLine(offer({ title: "Royal Durbar £30 voucher for £19", venue_name: "Royal Durbar", saving_label: "Save up to 37%", price_text: "£19" })),
+    "£30 voucher for £19"
+  );
+  assert.equal(dealOfferLine(offer({ title: "Vue", venue_name: "Vue" })), null);
+});
+
+test("weekdaysLabel: ranges, singles, lists", () => {
+  assert.equal(weekdaysLabel([1, 2, 3, 4]), "Mon–Thu");
+  assert.equal(weekdaysLabel([1]), "Mondays");
+  assert.equal(weekdaysLabel([1, 3]), "Mon, Wed");
+  assert.equal(weekdaysLabel([1, 2, 3, 4, 5, 6, 0]), "Every day");
+  assert.equal(weekdaysLabel([0, 1, 2]), "Mon, Tue, Sun");
+  assert.equal(weekdaysLabel([]), null);
+});
+
+test("dealWhenHowLine: student Mon–Thu with ID proof", () => {
+  const line = dealWhenHowLine(
+    { recurrence: { type: "weekly", days: [1, 2, 3, 4] }, eligibility_note: "when you flash your uni ID", redemption_note: null, starts_at: null },
+    NOW
+  );
+  assert.equal(line, "Mon–Thu · Flash your uni ID");
+  const long = dealWhenHowLine(
+    { recurrence: { type: "weekly", days: [1] }, eligibility_note: "Bring a valid matriculation card or student ID to the till when ordering", redemption_note: null, starts_at: null },
+    NOW
+  );
+  assert.equal(long, "Mondays · Show student ID");
+});
+
+test("dealWhenHowLine: itison voucher valid from a future date; past start is silent", () => {
+  const base = { recurrence: { type: "once" as const }, eligibility_note: null, redemption_note: "Online bookings only; book by Wed 24 Mar 2027" };
+  assert.equal(dealWhenHowLine({ ...base, starts_at: "2027-01-02T00:00:00+00:00" }, NOW), "Online bookings only · Valid from 2 Jan");
+  assert.equal(dealWhenHowLine({ ...base, starts_at: "2026-12-01T00:00:00+00:00" }, NOW), "Online bookings only");
+});
+
+test("dealWhenHowLine: a deal with nothing to say gives null", () => {
+  assert.equal(dealWhenHowLine({ recurrence: { type: "always" }, eligibility_note: null, redemption_note: null, starts_at: null }, NOW), null);
+});
+
+test("dealOfferLine: '50% Student Discount off Pizzas' doesn't say off twice", () => {
+  assert.equal(dealOfferLine(offer({ title: "Papajohns 50% Off Pizzas for Students", saving_label: "50% Student Discount off Pizzas" })), "50% off pizzas");
+});

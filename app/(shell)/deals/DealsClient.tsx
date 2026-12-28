@@ -2,25 +2,38 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { DealCardData, FeedResponse, VenueDealGroup } from "@/lib/happenings/feed-types";
-import { matchesDealFilters, parseWhoGroups, type DealWhatGroup, type DealWhoGroup } from "@/lib/happenings/groups";
+import type { FeedResponse } from "@/lib/happenings/feed-types";
+import { parseWhoGroups, WHAT_GROUP_LABEL, WHAT_GROUP_ORDER, WHO_GROUP_ORDER, type DealWhatGroup, type DealWhoGroup } from "@/lib/happenings/groups";
+import { buildDealSections, countDeals } from "@/lib/happenings/deals-sections";
+import { dealCardTitle } from "@/lib/happenings/deal-label";
+import type { RankedDealItem } from "@/lib/happenings/venue-deals";
 import { useCachedJson } from "@/lib/http/clientCache";
-import { useProgressiveReveal } from "@/lib/useProgressiveReveal";
-import { ErrorState, StickyFilterBar } from "@/components/ui";
+import { ErrorState, Icon, StickyFilterBar } from "@/components/ui";
 import { AppHeader } from "@/components/shell/AppHeader";
 import Link from "next/link";
-import { FeedListCard, VenueDealCard, DealFilters } from "@/components/happenings";
+import { VenueDealCard, DealFilters } from "@/components/happenings";
 import { FeedbackLink } from "@/components/ui";
 import { FomoSpot } from "@/components/fomo/FomoSpot";
 import { usePrefs } from "@/lib/personalise/usePrefs";
-import { personalBoost, reorderWithBoost, type BoostPrefs } from "@/lib/personalise/score";
+import { personalBoost, type BoostPrefs } from "@/lib/personalise/score";
 import { useEffectiveWho } from "@/lib/personalise/useEffectiveWho";
 import { useAffinity } from "@/lib/personalise/useAffinity";
 import { track } from "@/lib/analytics/track";
 
-type DealListItem =
-  | { kind: "venue"; group: VenueDealGroup }
-  | { kind: "single"; card: DealCardData };
+/** Rows shown per category before "Show N more". */
+const CATEGORY_COLLAPSED = 5;
+const SEARCH_DEBOUNCE_MS = 250;
+
+/** "students" -> "student", as in "Showing student deals". */
+const WHO_PHRASE: Record<DealWhoGroup, string> = {
+  students: "student",
+  under_26: "under 26",
+  residents: "EH postcode",
+  over_60: "over 60",
+  families: "family",
+};
+
+const WHAT_VALUES: readonly string[] = WHAT_GROUP_ORDER;
 
 /** Matches Home's own feed staleness (app/(shell)/page.tsx's `FEED_STALE_MS`) — can't import that constant across route boundaries without pulling in Home's other module state, so it's duplicated here as a plain number. */
 const DEALS_STALE_MS = 60_000;
@@ -72,31 +85,68 @@ export function DealsClient({ initialDeals = null }: DealsClientProps) {
   const error = dealsResult.error != null && deals === null;
   const [dealWhat, setDealWhat] = useState<DealWhatGroup | null>(null);
   const [dealWho, setDealWho] = useState<DealWhoGroup | null>(null);
-  // `?who=families` (the /kids page links here) preselects the WHO chip. The
-  // page is statically rendered, so the URL is read once after mount rather
-  // than during render. The WHO row is single-select, so of a comma-separated
-  // list the first known group wins.
+  const [whoFromPrefs, setWhoFromPrefs] = useState(false);
+  const [queryInput, setQueryInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // Set once the URL has been read, and whenever a chip is tapped, so the
+  // saved "Who" never overrides an explicit choice (or a `?who=` link).
+  const [urlRead, setUrlRead] = useState(false);
+  const chipTouched = useRef(false);
+  const lastSearchTracked = useRef(0);
+
+  // `?who=students` / `?what=culture` (posts, creators, the /kids page) preselect the chips.
+  // The page is statically rendered, so the URL is read once after mount rather than during
+  // render. WHO is single-select: of a comma-separated list the first known group wins.
   useEffect(() => {
-    const raw = new URLSearchParams(window.location.search).get("who");
-    if (!raw) return;
-    const [first] = parseWhoGroups({ fomo_who: raw.split(",").map((v) => v.trim()) });
-    if (first) queueMicrotask(() => setDealWho(first));
+    const params = new URLSearchParams(window.location.search);
+    const rawWho = params.get("who");
+    const [first] = rawWho ? parseWhoGroups({ fomo_who: rawWho.split(",").map((v) => v.trim()) }) : [];
+    const rawWhat = params.get("what");
+    queueMicrotask(() => {
+      if (first) {
+        chipTouched.current = true;
+        setDealWho(first);
+      }
+      if (rawWhat && WHAT_VALUES.includes(rawWhat)) setDealWhat(rawWhat as DealWhatGroup);
+      setUrlRead(true);
+    });
   }, []);
 
+  function syncUrl(key: "who" | "what", value: string | null) {
+    const params = new URLSearchParams(window.location.search);
+    if (value) params.set(key, value);
+    else params.delete(key);
+    router.replace(`/deals${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
+  }
+
   function handleWhatChange(value: DealWhatGroup | null) {
+    chipTouched.current = true;
     setDealWhat(value);
-    track("filter_used", { filter: "what", value, page: "deals" });
+    track("filter_used", { filter: "what", value, page: "deals", source: "chip" });
+    syncUrl("what", value);
   }
 
   function handleWhoChange(value: DealWhoGroup | null) {
+    chipTouched.current = true;
+    setWhoFromPrefs(false);
     setDealWho(value);
-    track("filter_used", { filter: "who", value, page: "deals" });
-    const params = new URLSearchParams(window.location.search);
-    if (value) params.set("who", value);
-    else params.delete("who");
-    router.replace(`/deals${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
+    track("filter_used", { filter: "who", value, page: "deals", source: "chip" });
+    syncUrl("who", value);
     if (value === "families" || dealWho === "families") track("kids_filter_toggled", { surface: "deals", on: value === "families" });
   }
+
+  // Debounced search; only the length is ever tracked, never the text.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = queryInput.trim();
+      setQuery(next);
+      if (next.length > 0 && next.length !== lastSearchTracked.current) track("deals_search_used", { length: next.length });
+      lastSearchTracked.current = next.length;
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [queryInput]);
+
   const who = useEffectiveWho();
   const prefs = usePrefs();
   const affinity = useAffinity();
@@ -105,47 +155,88 @@ export function DealsClient({ initialDeals = null }: DealsClientProps) {
     [prefs.interests, prefs.budget, who, prefs.kids]
   );
 
-  const filteredVenueGroups = useMemo(() => {
-    if (!deals) return [];
-    return deals.venueGroups
-      .map((group) => ({ ...group, offers: group.offers.filter((o) => matchesDealFilters(o, dealWhat, dealWho)) }))
-      .filter((group) => group.offers.length > 0);
-  }, [deals, dealWhat, dealWho]);
+  // No explicit choice and no `?who=`: start from the visitor's saved Who (Home chips / profile).
+  useEffect(() => {
+    if (!urlRead || chipTouched.current || who.length === 0) return;
+    const pick = WHO_GROUP_ORDER.find((g) => who.includes(g));
+    if (!pick) return;
+    chipTouched.current = true;
+    queueMicrotask(() => {
+      setDealWho(pick);
+      setWhoFromPrefs(true);
+      track("filter_used", { filter: "who", value: pick, page: "deals", source: "prefs" });
+    });
+  }, [urlRead, who]);
 
-  const filteredSingles = useMemo(() => {
-    if (!deals) return [];
-    return deals.singles.filter((c) => matchesDealFilters(c, dealWhat, dealWho));
-  }, [deals, dealWhat, dealWho]);
-
-  const unrankedDealItems: DealListItem[] = useMemo(
-    () => [
-      ...filteredVenueGroups.map((group): DealListItem => ({ kind: "venue", group })),
-      ...filteredSingles.map((card): DealListItem => ({ kind: "single", card })),
-    ],
-    [filteredVenueGroups, filteredSingles]
-  );
-
-  // Personalisation ranking boost (lib/personalise/score.ts, task brief §3)
-  // — a gentle nudge over the filtered list, never a re-filter; a venue
-  // group's own best-ranked offer stands in for the whole card.
-  const dealItems = useMemo(
+  const at = useMemo(() => new Date(), [deals]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sections = useMemo(
     () =>
-      reorderWithBoost(unrankedDealItems, (item) =>
-        personalBoost(item.kind === "venue" ? item.group.offers[0] : item.card, boostPrefs, affinity)
-      ),
-    [unrankedDealItems, boostPrefs, affinity]
+      deals
+        ? buildDealSections(deals, {
+            what: dealWhat,
+            who: dealWho,
+            query,
+            at,
+            profile: who,
+            rank: (card) => personalBoost(card, boostPrefs, affinity),
+          })
+        : null,
+    [deals, dealWhat, dealWho, query, at, who, boostPrefs, affinity]
+  );
+  const counts = useMemo(
+    () => (sections ? countDeals([...sections.onToday, ...sections.bestValue, ...sections.categories.flatMap((c) => c.items)]) : null),
+    [sections]
   );
 
-  const totalBeforeFilters = (deals?.venueGroups.length ?? 0) + (deals?.singles.length ?? 0);
+  const totalBeforeFilters = (deals?.venueGroups.reduce((n, g) => n + g.offers.length, 0) ?? 0) + (deals?.singles.length ?? 0);
+  const filtering = dealWhat != null || dealWho != null || query.length > 0;
 
-  // Renders in chunks of 20 rather than mounting the whole list at once — no
-  // pagination on this endpoint (see the pagination audit in the caller's
-  // report), so this is where the actual render cost gets capped instead.
-  const revealSentinelRef = useRef<HTMLDivElement>(null);
-  const visibleCount = useProgressiveReveal(dealItems.length, null, revealSentinelRef, {
-    vertical: true,
-    step: 20,
-  });
+  function clearFilters() {
+    chipTouched.current = true;
+    setWhoFromPrefs(false);
+    setDealWho(null);
+    setDealWhat(null);
+    setQueryInput("");
+    setQuery("");
+    const params = new URLSearchParams(window.location.search);
+    params.delete("who");
+    params.delete("what");
+    router.replace(`/deals${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
+  }
+
+  function renderItem(item: RankedDealItem, i: number, section: string) {
+    if (item.kind === "group") {
+      return (
+        <VenueDealCard
+          key={item.key}
+          placeId={item.placeId}
+          placeName={item.placeName}
+          placeImageUrl={item.placeImageUrl}
+          district={item.district}
+          offers={item.offers}
+          position={i}
+          section={section}
+          activeWho={dealWho}
+        />
+      );
+    }
+    const h = item.card.happening;
+    return (
+      <VenueDealCard
+        key={`single-${h.id}`}
+        placeId={null}
+        placeName={dealCardTitle(h)}
+        placeImageUrl={null}
+        district={h.district}
+        offers={[item.card]}
+        position={i}
+        section={section}
+        activeWho={dealWho}
+      />
+    );
+  }
+
+  const gridClass = "flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 2xl:grid-cols-3";
 
   return (
     <div className="flex flex-col pb-6">
@@ -160,38 +251,51 @@ export function DealsClient({ initialDeals = null }: DealsClientProps) {
             Student, local, under-26 and over-60 discounts around Edinburgh
           </p>
 
+          <label className="relative block">
+            <span className="sr-only">Search deals</span>
+            <Icon name="search" size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-outline" />
+            <input
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
+              placeholder="Search venues or deals"
+              className="h-11 w-full rounded-full border border-hairline bg-surface-container-lowest pl-9 pr-4 text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+            />
+          </label>
+
           <StickyFilterBar className="-mx-4 px-4 lg:hidden">
-            <div className="flex items-start justify-between gap-2">
-              <span className="px-1 pt-1.5 text-label-lg font-semibold text-on-surface-variant">
-                {deals ? `${dealItems.length} ${dealItems.length === 1 ? "deal" : "deals"}` : ""}
-              </span>
-              <DealFilters
-                what={dealWhat}
-                who={dealWho}
-                onWhatChange={handleWhatChange}
-                onWhoChange={handleWhoChange}
-                resultCount={deals ? dealItems.length : null}
-              />
-            </div>
+            <DealFilters what={dealWhat} who={dealWho} onWhatChange={handleWhatChange} onWhoChange={handleWhoChange} layout="bar" />
           </StickyFilterBar>
 
-          {/* Desktop-only second render of the (fully controlled) filters: its inline panel. */}
+          {/* Desktop-only second render of the (fully controlled) filters, stacked in the sidebar. */}
           <div className="hidden rounded-2xl bg-surface-container-lowest p-4 shadow-level-1 lg:block">
-            <DealFilters
-              what={dealWhat}
-              who={dealWho}
-              onWhatChange={handleWhatChange}
-              onWhoChange={handleWhoChange}
-              resultCount={deals ? dealItems.length : null}
-            />
+            <DealFilters what={dealWhat} who={dealWho} onWhatChange={handleWhatChange} onWhoChange={handleWhoChange} layout="panel" />
           </div>
         </aside>
 
         <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+          {deals && counts && totalBeforeFilters > 0 ? (
+            <div className="flex flex-col gap-0.5">
+              <p className="text-label-lg font-semibold text-on-surface-variant" aria-live="polite">
+                {counts.deals} {counts.deals === 1 ? "deal" : "deals"} at {counts.places} {counts.places === 1 ? "place" : "places"}
+              </p>
+              {whoFromPrefs && dealWho ? (
+                <p className="text-body-sm text-on-surface-variant">
+                  Showing {WHO_PHRASE[dealWho]} deals ·{" "}
+                  <button type="button" onClick={() => handleWhoChange(null)} className="font-semibold text-primary underline-offset-2 hover:underline">
+                    Change
+                  </button>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           {error ? (
             <ErrorState title="Couldn't load deals" onRetry={() => dealsResult.revalidate()} />
-          ) : deals === null ? (
-            <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:gap-4 2xl:grid-cols-3" role="status" aria-live="polite">
+          ) : deals === null || sections === null ? (
+            <div className={gridClass} role="status" aria-live="polite">
               <span className="sr-only">Loading deals…</span>
               {[0, 1, 2, 3].map((i) => (
                 <div key={i} className={`h-20 animate-pulse rounded-lg bg-surface-container ${i === 3 ? "hidden lg:block" : ""}`} />
@@ -202,35 +306,53 @@ export function DealsClient({ initialDeals = null }: DealsClientProps) {
               <FomoSpot mood="meh" pose="shrug" className="h-20 w-20" />
               <p className="text-body-md text-on-surface-variant">No live deals right now. Check back soon.</p>
             </div>
-          ) : dealItems.length === 0 ? (
+          ) : counts && counts.deals === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-hairline-strong py-6 text-center">
               <FomoSpot mood="hmm" pose="shrug" className="h-16 w-16" />
-              <p className="text-body-sm text-on-surface-variant">No deals match. Clear filters</p>
+              <p className="text-body-sm text-on-surface-variant">No deals match.</p>
+              {filtering ? (
+                <button type="button" onClick={clearFilters} className="text-label-md font-semibold text-primary">
+                  Clear filters
+                </button>
+              ) : null}
             </div>
           ) : (
-            <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 2xl:grid-cols-3">
-              {dealItems.slice(0, visibleCount).map((item, i) =>
-                item.kind === "venue" ? (
-                  <VenueDealCard
-                    key={`venue-${item.group.placeId ?? item.group.placeName}`}
-                    placeId={item.group.placeId}
-                    placeName={item.group.placeName}
-                    placeImageUrl={item.group.placeImageUrl}
-                    district={item.group.district}
-                    offers={item.group.offers}
-                    position={i}
-                  />
-                ) : (
-                  <FeedListCard
-                    key={`single-${item.card.happening.id}`}
-                    card={{ kind: "happening", happening: item.card.happening, occurrence: item.card.occurrence }}
-                    surface="deals"
-                    position={i}
-                  />
-                )
-              )}
-              {visibleCount < dealItems.length ? <div ref={revealSentinelRef} className="h-1 lg:col-span-full" /> : null}
-            </div>
+            <>
+              {sections.onToday.length > 0 ? (
+                <section aria-labelledby="deals-on-today" className="flex flex-col gap-3">
+                  <h2 id="deals-on-today" className="text-headline-sm font-bold text-on-surface">Today&rsquo;s picks</h2>
+                  <div className={gridClass}>{sections.onToday.map((item, i) => renderItem(item, i, "on_today"))}</div>
+                </section>
+              ) : null}
+
+              {sections.bestValue.length > 0 ? (
+                <section aria-labelledby="deals-best-value" className="flex flex-col gap-3">
+                  <h2 id="deals-best-value" className="text-headline-sm font-bold text-on-surface">Best value</h2>
+                  <div className={gridClass}>{sections.bestValue.map((item, i) => renderItem(item, i, "best_value"))}</div>
+                </section>
+              ) : null}
+
+              {sections.categories.map((cat) => {
+                const open = expanded.has(cat.what);
+                const shown = open ? cat.items : cat.items.slice(0, CATEGORY_COLLAPSED);
+                const hidden = cat.items.length - shown.length;
+                return (
+                  <section key={cat.what} aria-labelledby={`deals-${cat.what}`} className="flex flex-col gap-3">
+                    <h2 id={`deals-${cat.what}`} className="text-headline-sm font-bold text-on-surface">{WHAT_GROUP_LABEL[cat.what]}</h2>
+                    <div className={gridClass}>{shown.map((item, i) => renderItem(item, i, cat.what))}</div>
+                    {hidden > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setExpanded((prev) => new Set(prev).add(cat.what))}
+                        className="self-start rounded-full bg-surface-container px-4 py-2 text-label-md font-semibold text-on-surface hover:bg-surface-container-high"
+                      >
+                        Show {hidden} more
+                      </button>
+                    ) : null}
+                  </section>
+                );
+              })}
+            </>
           )}
 
           {/* Footer */}

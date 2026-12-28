@@ -76,7 +76,7 @@ export function dealOfferCore(h: DealLabelFields): string | null {
     const save = label.match(/^save\s+(up to\s+)?(\d+%|£\s?\d+(?:\.\d+)?)\s*$/i);
     if (save) label = `${save[1] ? "Up to " : ""}${save[2].replace(/\s/g, "")} off`;
     // "20% discount on your first lesson" / "10% Student Discount" -> "20% off your first lesson" / "10% off"
-    label = label.replace(/(\d+%|£\s?\d+(?:\.\d+)?)\s+(?:student |resident |local )?discount(?:\s+on)?/i, "$1 off");
+    label = label.replace(/(\d+%|£\s?\d+(?:\.\d+)?)\s+(?:student |resident |local )?discount(?:\s+(?:on|off))?/i, "$1 off");
     // Bare "20%" -> "20% off"
     if (/^\d+%$/.test(label)) label = `${label} off`;
     label = tidyMoney(label);
@@ -170,4 +170,145 @@ export function dealGroupSubtitle(offers: DealLabelFields[]): string | null {
   const sharedWho = whos.size === 1 ? [...whos][0] : null;
   if (!core) return sharedWho;
   return appendWho(core, sharedWho);
+}
+
+// --- /deals row copy: the offer, and when/how to use it ----------------------
+
+export type DealOfferFields = DealLabelFields & Pick<Happening, "summary" | "price_text">;
+
+export type DealWhenHowFields = Pick<Happening, "recurrence" | "eligibility_note" | "redemption_note" | "starts_at">;
+
+/** Words that end the object of an offer in a summary ("50% off selected meals AT Bread Meats Bread"). */
+const OBJECT_STOP = /\s+(?:at|every|for|from|when|if|with|until|till|was|valid|on (?:mon|tue|wed|thu|fri|sat|sun)\w*|each|per|all week|during|between)\b|[,.;:(]|\s[-–—]\s/i;
+
+function firstClause(text: string | null | undefined, max: number): string | null {
+  if (!text) return null;
+  const sentence = text.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s|\s[–—]\s|;/)[0].replace(/[.!?]+$/, "").trim();
+  if (!sentence) return null;
+  if (sentence.length <= max) return sentence;
+  const cut = sentence.slice(0, max);
+  return cut.slice(0, cut.lastIndexOf(" ") > 20 ? cut.lastIndexOf(" ") : max).trim();
+}
+
+/** The words after `core` in the summary, up to the first stop word: "50% off" + "...50% off selected meals at X" -> "selected meals". */
+function objectAfter(core: string, summary: string | null, venue: string | null): string | null {
+  if (!summary) return null;
+  const hay = summary.replace(/\s+/g, " ");
+  const idx = hay.toLowerCase().indexOf(core.toLowerCase());
+  if (idx < 0) return null;
+  let rest = hay.slice(idx + core.length).trimStart();
+  const joiner = rest.match(/^(on|off)\s+/i);
+  const hadOn = joiner?.[1].toLowerCase() === "on";
+  if (joiner) rest = rest.slice(joiner[0].length);
+  const stop = rest.search(OBJECT_STOP);
+  let obj = (stop >= 0 ? rest.slice(0, stop) : rest).trim();
+  if (venue && obj && wordKey(obj.split(" ")[0]) === wordKey(venue.split(" ")[0])) return null;
+  const n = words(obj).length;
+  if (n === 0 || n > 6) return null;
+  obj = obj.replace(/[.!?]+$/, "");
+  return hadOn ? `on ${obj}` : obj;
+}
+
+/**
+ * Line 2 of a /deals row: what the deal IS, in plain words and without the
+ * venue ("50% off selected meals", "2 for 1 on all mains", "3 small plates
+ * for two · £29"). Built from `saving_label`, enriched with the object named
+ * in the first clause of `summary`; a priced voucher shows its title and
+ * `price_text`; with no saving data it falls back to the summary's first
+ * clause, then the title minus the venue. Null only when nothing is left.
+ */
+export function dealOfferLine(h: DealOfferFields): string | null {
+  const line = buildOfferLine(h);
+  return line ? line.charAt(0).toUpperCase() + line.slice(1) : null;
+}
+
+function buildOfferLine(h: DealOfferFields): string | null {
+  const core = dealOfferCore(h);
+  const rest = stripVenuePrefix(h.title, h.venue_name);
+  const titleRest = rest && rest !== h.venue_name?.trim() ? rest : null;
+  // A price is only worth adding when it's short, a real £ figure, and not already said.
+  const rawPrice = h.price_text?.trim() || null;
+  const price =
+    rawPrice && rawPrice.length <= 20 && /£\s?\d/.test(rawPrice) && rawPrice.toLowerCase() !== core?.toLowerCase() ? rawPrice : null;
+  const priceDigits = price?.match(/£\s?\d+(?:\.\d+)?/)?.[0].replace(/\s/g, "").replace(/\.00$/, "") ?? null;
+  const said = (text: string | null) => !!priceDigits && !!text && text.replace(/\s/g, "").replace(/\.00\b/g, "").includes(priceDigits);
+
+  if (core && price && /\b(off|save)\b|%/i.test(core)) {
+    if (titleRest && titleRest.length <= 60) return said(titleRest) ? titleRest : `${titleRest} · ${price}`;
+    return said(core) ? core : `${core} · ${price}`;
+  }
+  if (core) {
+    if (core.length < 14 || /^(up to )?[\d£]/i.test(core)) {
+      const obj = objectAfter(core, h.summary, h.venue_name);
+      if (obj && !core.toLowerCase().includes(obj.toLowerCase())) return `${core} ${obj}`;
+    }
+    return core;
+  }
+  if (price) return titleRest ? (said(titleRest) ? titleRest : `${titleRest} · ${price}`) : price;
+  const clause = firstClause(h.summary ? stripVenuePrefix(h.summary, h.venue_name) : null, 70);
+  return clause ?? titleRest;
+}
+
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
+const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY_PLURAL = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+
+/** [1,2,3,4] -> "Mon–Thu"; [1] -> "Mondays"; [1,3] -> "Mon, Wed"; all seven -> "Every day". Null for no days. */
+export function weekdaysLabel(days: readonly number[]): string | null {
+  const set = new Set(days.filter((d) => d >= 0 && d <= 6));
+  if (set.size === 0) return null;
+  if (set.size === 7) return "Every day";
+  if (set.size === 1) return DAY_PLURAL[[...set][0]];
+  const runs: number[][] = [];
+  for (const d of DAY_ORDER) {
+    if (!set.has(d)) continue;
+    const last = runs[runs.length - 1];
+    if (last && DAY_ORDER.indexOf(last[last.length - 1] as (typeof DAY_ORDER)[number]) === DAY_ORDER.indexOf(d) - 1) last.push(d);
+    else runs.push([d]);
+  }
+  return runs
+    .map((r) => (r.length >= 3 ? `${DAY_SHORT[r[0]]}–${DAY_SHORT[r[r.length - 1]]}` : r.map((d) => DAY_SHORT[d]).join(", ")))
+    .join(", ");
+}
+
+/** "when you flash your uni ID" -> "flash your uni ID"; "Online bookings only; book by ..." -> "Online bookings only". Null when too long to be a hint. */
+function proofHint(note: string | null | undefined): string | null {
+  const clause = firstClause(note, 80);
+  if (!clause) return null;
+  if (/\b(student|uni(?:versity)?|matric|nus|totum|unidays)\b.*\bid\b|\bid\b.*\b(student|uni)/i.test(clause) && clause.length > 32) return "Show student ID";
+  const tidy = clause.replace(/^(?:when you|if you|with a|with|you must|must|please)\s+/i, "").trim();
+  if (!tidy || tidy.length > 40) return null;
+  return tidy.charAt(0).toLowerCase() === tidy.charAt(0) ? tidy.charAt(0).toUpperCase() + tidy.slice(1) : tidy;
+}
+
+/** "Valid from 4 Jan" when `starts_at` is still in the future (London days), else null. */
+export function validFromLabel(startsAt: string | null | undefined, now: Date): string | null {
+  if (!startsAt) return null;
+  const start = new Date(startsAt);
+  if (Number.isNaN(start.getTime())) return null;
+  const fmt = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  if (fmt(start) <= fmt(now)) return null;
+  const label = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short" }).format(start);
+  return `Valid from ${label}`;
+}
+
+/**
+ * Line 3 of a /deals row: when and how, joined with " · ". Weekdays from a
+ * weekly `recurrence`, a short proof hint from `eligibility_note` (else
+ * `redemption_note`), and "Valid from 4 Jan" for a deal that hasn't started.
+ * Null when there's nothing to say.
+ */
+export function dealWhenHowLine(h: DealWhenHowFields, now: Date = new Date()): string | null {
+  const parts: string[] = [];
+  const rec = h.recurrence as { type?: string; days?: number[] } | null;
+  if (rec && rec.type === "weekly" && Array.isArray(rec.days)) {
+    const days = weekdaysLabel(rec.days);
+    if (days) parts.push(days);
+  }
+  const proof = proofHint(h.eligibility_note) ?? proofHint(h.redemption_note);
+  if (proof) parts.push(proof);
+  const from = validFromLabel(h.starts_at, now);
+  if (from) parts.push(from);
+  const line = parts.join(" · ");
+  return line ? line.charAt(0).toUpperCase() + line.slice(1) : null;
 }
