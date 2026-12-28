@@ -1,5 +1,7 @@
 # Deals page: say the deal, show who it's for (planned 28–30 Dec 2026)
 
+**Status, 28 Dec:** items 1 to 5 built on branch `deals-redesign`. "On today" is named "Today's picks", because `todaysDeals` also rotates in good always-on deals. One-deal rows keep the save button. Live data: 131 deals at 114 places; with Student, 34 at 32.
+
 ## Context
 On 17 Dec the user asked whether the deals page should be redesigned to make deals easier to find. Skint January and the student push (from about 12 Jan) depend on deals, so the page needs to work by 2 Jan.
 

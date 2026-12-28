@@ -32,6 +32,11 @@ function BucketSection({ bucket }: { bucket: SeasonBucket }) {
       <h2 id={`bucket-${bucket.key}`} className="text-title-lg font-bold text-on-surface">
         {bucket.label} <span className="font-semibold text-on-surface-variant">({bucket.count})</span>
       </h2>
+      {bucket.key === "locals" ? (
+        <Link href="/deals?who=students" className="w-fit text-label-lg font-semibold text-primary underline underline-offset-2">
+          All student and local deals →
+        </Link>
+      ) : null}
       <div className={GRID}>
         {bucket.entries.map((e, i) => (
           <FeedListCard key={e.id} card={e.card} surface="whats_on" position={i} />

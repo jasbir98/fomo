@@ -11,6 +11,7 @@ import { isNewDeal } from "@/lib/happenings/today-deals";
 import { CITY } from "@/lib/city";
 import { useEffectiveWho } from "@/lib/personalise/useEffectiveWho";
 import { useNow } from "@/lib/useNow";
+import { WHO_GROUP_ORDER, type DealWhoGroup } from "@/lib/happenings/groups";
 import type { DealCardData } from "@/lib/happenings/feed-types";
 import type { DealVenueGroup, RankedDealItem } from "@/lib/happenings/venue-deals";
 import { happeningToPreview, prefetchHappening, setHappeningPreview } from "@/lib/happenings/preview-cache";
@@ -28,12 +29,21 @@ export interface TodaysDealsStripProps {
 
 const WEEKDAY_LABEL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
+/** "See all" link text per the visitor's first WHO group — the link goes to `/deals?who=<group>` (same slugs /deals parses, see lib/happenings/groups.ts). */
+const SEE_ALL_LABEL: Record<DealWhoGroup, string> = {
+  students: "All student deals",
+  under_26: "All under-26 deals",
+  residents: "All EH postcode deals",
+  over_60: "All over-60 deals",
+  families: "All family deals",
+};
+
 /** Compact card for the horizontal strip — a smaller, denser sibling of
  *  FeedListCard's row (which is sized for a vertical list, not a
  *  fixed-width scroller). Same tap target (`/happening/[id]`), same badge/
  *  thumbnail language (savingBadgeLabel, defaultImageFor) so it reads
  *  as the same app, just condensed. */
-function TodaysDealCard({ card, at, surface, position }: { card: DealCardData; at: Date; surface?: "home_today_deals"; position?: number }) {
+function TodaysDealCard({ card, at, surface, position, whoGroup }: { card: DealCardData; at: Date; surface?: "home_today_deals"; position?: number; whoGroup: DealWhoGroup | null }) {
   const { happening, who: cardWho } = card;
   const badge = savingBadgeLabel(happening);
   const style = categoryStyle(happening.category);
@@ -55,7 +65,7 @@ function TodaysDealCard({ card, at, surface, position }: { card: DealCardData; a
       onPointerDown={() => prefetchHappening(happening.id)}
       onNavigate={() => {
         setHappeningPreview(happening.id, happeningToPreview(happening, { priceLabel: badge, whenLabel: time }));
-        track("card_opened", { kind: "happening", id: happening.id, source: happening.kind, surface, position, price_band: priceBand(happening.is_free) });
+        track("card_opened", { kind: "happening", id: happening.id, source: happening.kind, surface, position, price_band: priceBand(happening.is_free), who: whoGroup });
       }}
       className="flex w-44 shrink-0 cursor-pointer flex-col gap-2 rounded-2xl bg-surface-container-lowest p-3 shadow-level-1 transition-shadow hover:shadow-level-2 lg:w-full lg:flex-row lg:items-center lg:gap-3"
     >
@@ -102,7 +112,7 @@ function bestOffer(offers: DealCardData[]): DealCardData {
  *  venue's own grouped view: `/place/[id]` when the group resolved to a real
  *  place, else `/deals` (this strip is a fixed-width horizontal scroller, no
  *  room to expand a group inline the way VenueDealCard does on `/deals`). */
-function TodaysDealGroupCard({ group, surface, position }: { group: DealVenueGroup; surface?: "home_today_deals"; position?: number }) {
+function TodaysDealGroupCard({ group, surface, position, whoGroup }: { group: DealVenueGroup; surface?: "home_today_deals"; position?: number; whoGroup: DealWhoGroup | null }) {
   const headline = bestOffer(group.offers);
   const { happening } = headline;
   const style = categoryStyle(happening.category);
@@ -124,7 +134,7 @@ function TodaysDealGroupCard({ group, surface, position }: { group: DealVenueGro
       ariaLabel={`${group.placeName} · ${group.offers.length} deals`}
       onNavigate={() => {
         if (group.placeId) {
-          track("card_opened", { kind: "place", id: group.placeId, source: "venue_group", surface, position, price_band: priceBand(happening.is_free) });
+          track("card_opened", { kind: "place", id: group.placeId, source: "venue_group", surface, position, price_band: priceBand(happening.is_free), who: whoGroup });
         }
       }}
       className="flex w-44 shrink-0 cursor-pointer flex-col gap-2 rounded-2xl bg-surface-container-lowest p-3 shadow-level-1 transition-shadow hover:shadow-level-2 lg:w-full lg:flex-row lg:items-center lg:gap-3"
@@ -164,10 +174,14 @@ function TodaysDealGroupCard({ group, surface, position }: { group: DealVenueGro
  */
 export function TodaysDealsStrip({ deals, at: atProp, surface, className = "" }: TodaysDealsStripProps) {
   const now = useNow();
+  const effectiveWho = useEffectiveWho();
   if (deals.length === 0) return null;
 
   const at = atProp ?? now;
   const weekdayName = WEEKDAY_LABEL[weekdayOf(localDayDate(at, CITY.timezone))];
+  // The visitor's first WHO group (canonical order) — drives the "See all" link and the `who` analytics prop. null when they have none.
+  const whoGroup: DealWhoGroup | null = WHO_GROUP_ORDER.find((g) => effectiveWho.includes(g)) ?? null;
+  const seeAll = whoGroup ? { href: `/deals?who=${whoGroup}`, label: SEE_ALL_LABEL[whoGroup] } : { href: "/deals", label: "See all" };
 
   return (
     <section className={`flex flex-col gap-2 ${className}`}>
@@ -177,10 +191,10 @@ export function TodaysDealsStrip({ deals, at: atProp, surface, className = "" }:
           <span className="ml-1.5 font-semibold text-on-surface-variant">· {weekdayName}</span>
         </h3>
         <Link
-          href="/deals"
+          href={seeAll.href}
           className="flex shrink-0 items-center gap-0.5 rounded-full bg-surface-container-lowest/80 px-2.5 py-1 text-label-sm font-semibold text-primary backdrop-blur-sm transition-opacity hover:opacity-80"
         >
-          See all
+          {seeAll.label}
           <Icon name="chevron_right" size={16} />
         </Link>
       </div>
@@ -189,9 +203,9 @@ export function TodaysDealsStrip({ deals, at: atProp, surface, className = "" }:
       <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:flex-col lg:gap-2.5 lg:overflow-visible lg:px-0 lg:pb-0 lg:[&>*:nth-child(n+6)]:hidden">
         {deals.map((item, i) =>
           item.kind === "group" ? (
-            <TodaysDealGroupCard key={`group-${item.key}`} group={item} surface={surface} position={i} />
+            <TodaysDealGroupCard key={`group-${item.key}`} group={item} surface={surface} position={i} whoGroup={whoGroup} />
           ) : (
-            <TodaysDealCard key={happeningKey(item.card)} card={item.card} at={at} surface={surface} position={i} />
+            <TodaysDealCard key={happeningKey(item.card)} card={item.card} at={at} surface={surface} position={i} whoGroup={whoGroup} />
           )
         )}
       </div>

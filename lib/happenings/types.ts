@@ -152,6 +152,8 @@ export interface Happening {
   status: HappeningStatus;
   priority: number | null;
   season_valid_until?: string | null;
+  /** 0-100 value score from the daily deal-review pipeline. Optional: absent on rows scored before it ran. */
+  quality_score?: number | null;
 
   // add_enrichment_columns.sql — extracted from the deal's own page.
   /** Price as the page states it: "£20 for two", "From £15". */

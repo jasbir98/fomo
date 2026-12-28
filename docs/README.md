@@ -9,8 +9,8 @@ Things waiting on you, newest first. Tick them off here, or ask Claude to update
 
 **Deals page (17 Dec)** ([plan](plans/2026-12-17-deals-page-redesign.md))
 PostHog, 60 days: 28 of 872 visitors reached /deals, 6 used the hidden filter, 8 opened a deal, 0 clicked out.
-- [ ] Approve the plan.
-- [ ] Build 28–30 Dec (chips, rows that say the deal, sections, Home links; search last).
+- [x] Built 28 Dec on `deals-redesign`: visible Who/What chips (pre-selected from Home prefs, `?who=` links), rows that state the offer and when/how with "You qualify", save and "Get deal", sections (Today's picks, Best value, categories), search, Home and season links.
+- [ ] Only 44 of 131 live deals have a value score, so "Best value" is thin; most deals have no `district`, so the area rarely shows.
 - [ ] 31 Jan: check deal opens 40% or more and click-outs 10% or more of /deals visitors.
 
 **Last try: clean UI, inventory, seasons (17 Dec)** ([plan](plans/2026-12-17-clean-ui-inventory-seasons.md))
@@ -18,7 +18,9 @@ Live audit, 17 Dec: 78% of events have no price, 27% of cards show "An event at 
 - [ ] Approve the plan and the 31 Jan kill criteria (200 or more subscribers, 30% or more engaged, 3% or more season-page conversion).
 - [x] Phase 0 code built 17 Dec on `phase0-inventory-seasons` (filler lines, `/free` cleanup, read-time categories, duplicate merge, `lib/season/`). Not committed yet.
 - [x] Festive rows fixed and added 17 Dec (`scripts/out/festive-2026-12-17/apply.mjs`): Night Afore from £42, Street Party from £33 + 50p, EH 20% row re-priced; added Big Wheel and Star Flyer (from £12 / £15.50), St Mary's Community Carols (free, 19 Dec), Old St Paul's Nine Lessons and Carols (20 Dec). Torchlight £8.50 and Stockbridge carols £10 were already right.
-- [ ] Not added, sources disagree: First Footin' 1 Jan (free vs one ticketed event), Loony Dook (running, price unclear), Polar Ice Bar and skating prices, Botanics 2026 prices.
+- [x] Hogmanay re-check 28 Dec (`scripts/out/hogmanay-2026-12-28/apply.mjs`): First Footin' confirmed free from 2pm on 1 Jan and updated, its duplicate made dormant; Muckle Be the Light (McEwan Hall, 1 Jan, from £27.50) added. Loony Dook 2027 is cancelled (RNLI withdrew cover, 22 Dec); Fomo never listed it.
+- [ ] Still unconfirmed: Polar Ice Bar and skating prices, Botanics prices, Sprogmanay start time (12pm on the museum page, 2pm on edwinterfest).
+- [ ] The daily Action finds Hogmanay records but auto-publish rejects them all ("no row qualifies"); they wait in the digest. Review the digest, or loosen the rule for verified organiser pages.
 - [x] Daily deals Action now researches seasonal topics every day (up to 3: two for the current moment, one for the next), from Christmas through Easter.
 - [ ] Recheck First Footin' 2027 line-up (official page still says 2026) and the Loony Dook (not in the official programme).
 - [ ] Create the WhatsApp Channel and send its link (Claude can't create accounts).
