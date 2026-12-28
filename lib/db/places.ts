@@ -1,4 +1,5 @@
 import type { Db } from "@/lib/supabase/types";
+import { isUuid } from "@/lib/uuid";
 import type { Place, PlacePhoto } from "@/lib/types";
 
 // Curated pipeline rows often have no top-level `image_url` (extraction won't
@@ -40,6 +41,7 @@ export async function listPlaces(db: Db): Promise<Place[]> {
 
 /** Fetch a single place by id. Returns null if not found. */
 export async function getPlace(db: Db, id: string): Promise<Place | null> {
+  if (!isUuid(id)) return null; // malformed id: not found, not a 500 (lib/uuid.ts)
   const { data, error } = await db.from("places").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
   return data;
@@ -75,7 +77,8 @@ export async function listPlacePhotos(db: Db, placeId: string): Promise<PlacePho
  * into full rows (lat/lng, name, etc.) — e.g. the Map page's "My itinerary"
  * mode. Empty input short-circuits to avoid an unnecessary `.in()` call.
  */
-export async function listPlacesByIds(db: Db, ids: string[]): Promise<Place[]> {
+export async function listPlacesByIds(db: Db, rawIds: string[]): Promise<Place[]> {
+  const ids = rawIds.filter(isUuid);
   if (ids.length === 0) return [];
   const { data, error } = await db.from("places").select(PLACE_SELECT).in("id", ids);
   if (error) throw error;

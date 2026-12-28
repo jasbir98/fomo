@@ -1,4 +1,5 @@
 import "server-only";
+import { isUuid } from "@/lib/uuid";
 import type { Db } from "@/lib/supabase/types";
 import type { CityConfig } from "@/lib/city";
 import { CITY } from "@/lib/city";
@@ -79,6 +80,7 @@ function isPastSeason(h: Happening, timeZone: string): boolean {
  * `listLiveHappenings`.
  */
 export async function getHappeningById(db: Db, id: string): Promise<Happening | null> {
+  if (!isUuid(id)) return null; // malformed id: not found, not a 500 (lib/uuid.ts)
   const { data, error } = await db.from("happenings").select("*").eq("id", id).maybeSingle();
   if (error) {
     if (isMissingTableError(error)) return null;
@@ -114,7 +116,8 @@ export async function listHappeningsForPlace(db: Db, placeId: string): Promise<H
  * (the caller marks it ended) rather than silently vanish. Needs
  * `supabaseAdmin()` for that: an anon or session client only sees live rows.
  */
-export async function listHappeningsByIds(db: Db, ids: string[]): Promise<Happening[]> {
+export async function listHappeningsByIds(db: Db, rawIds: string[]): Promise<Happening[]> {
+  const ids = rawIds.filter(isUuid);
   if (ids.length === 0) return [];
   const { data, error } = await db.from("happenings").select("*").in("id", ids);
   if (error) {

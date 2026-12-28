@@ -1,4 +1,5 @@
 import type { Db } from "@/lib/supabase/types";
+import { isUuid } from "@/lib/uuid";
 import type { EventItem, EventVenue } from "@/lib/types";
 import { eventIsLive, DEFAULT_EVENT_DURATION_MS } from "@/lib/events/format";
 import { cleanEventDescription } from "@/lib/events/description";
@@ -232,6 +233,8 @@ export async function listUpcomingEventsForPlace(db: Db, placeId: string, at: Da
  * Pass `supabaseAdmin()` for the non-active rows: an anon or session client only sees `status = 'active'` under RLS.
  */
 export async function getEvent(db: Db, id: string): Promise<EventItem | null> {
+  // A truncated or made-up id is "not found", not a 500 (see lib/uuid.ts).
+  if (!isUuid(id)) return null;
   const { data, error } = await withEventFallbacks(({ embed }) =>
     db.from("events").select(embed ? DETAIL_SELECT : "*").eq("id", id).maybeSingle()
   );
@@ -244,7 +247,8 @@ export async function getEvent(db: Db, id: string): Promise<EventItem | null> {
  * row (GET /api/saved) — mirrors listPlacesByIds (lib/db/places.ts). Pass
  * `supabaseAdmin()` to include non-active rows (an anon or session client only sees active ones).
  */
-export async function listEventsByIds(db: Db, ids: string[]): Promise<EventItem[]> {
+export async function listEventsByIds(db: Db, rawIds: string[]): Promise<EventItem[]> {
+  const ids = rawIds.filter(isUuid);
   if (ids.length === 0) return [];
   const { data, error } = await withEventFallbacks(({ embed }) =>
     db.from("events").select(embed ? LIST_SELECT : "*").in("id", ids)
